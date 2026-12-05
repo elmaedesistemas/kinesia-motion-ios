@@ -1,0 +1,185 @@
+//
+//  FaceEngine.swift
+//  KinesiaMotion
+//
+//  Created by Deiby Mejia Ruiz on 5/12/26.
+//
+//  Counts facial movements and measures how much each side moves, against the patient's own rest.
+//
+
+import Foundation
+
+/// One finished facial movement.
+public struct FaceRep: Sendable, Equatable {
+    /// Largest change from rest on each side, in the movement's units.
+    public let left: Double
+    public let right: Double
+    /// 0...100: the weaker side's movement as a share of the stronger side's. 100 = both alike.
+    public let symmetry: Double
+    /// The side that moved less, nil when both moved the same (within `FaceEngine.evenMargin`).
+    public let weaker: BodySide?
+    public let duration: TimeInterval
+
+    public init(left: Double, right: Double, symmetry: Double, weaker: BodySide?, duration: TimeInterval) {
+        self.left = left
+        self.right = right
+        self.symmetry = symmetry
+        self.weaker = weaker
+        self.duration = duration
+    }
+}
+
+/// What happened on this frame. The app reacts (voice, UI).
+public enum FaceEvent: Sendable, Equatable {
+    /// The rest was learned: movements count from now on.
+    case restReady
+    case repCompleted(FaceRep)
+    /// The head turned or tilted too much (`true`), or came back to facing the camera (`false`).
+    /// While turned, frames are skipped: turning fakes asymmetry.
+    case headTurnChanged(Bool)
+    /// The face came into view or left it.
+    case faceVisibilityChanged(Bool)
+}
+
+/// Turns a stream of face frames into movements with a symmetry per side.
+/// Pure value type: no camera, no UI, fully testable. Same idea as `RepEngine`, for the face.
+///
+/// 1. The first `restFrames` frames facing the camera are the rest. Every side is then measured as a
+///    change from it, which cancels each face's natural asymmetry and the detector's per-side bias.
+/// 2. A movement starts when either side passes `movement.low` and is over when both are back under it.
+///    It counts when the stronger side passed `movement.high`.
+/// 3. Frames with the head turned or tilted are skipped.
+public struct FaceEngine: Sendable {
+    public private(set) var movement: FaceMovement
+
+    /// Frames facing the camera that make up the rest (~0.7 s at 30 FPS).
+    public var restFrames = 20
+    /// Most head turn (eye spans, see `Face.turn`) before frames are skipped. ~0.12 ≈ 12°.
+    public var maximumTurn = 0.12
+    /// Most head tilt (degrees) before frames are skipped.
+    public var maximumTilt = 8.0
+    /// Fewest frames in a movement for it to count.
+    public var minimumFrames = 4
+    /// Peaks closer than this share of the stronger one have no weaker side.
+    public var evenMargin = 0.1
+
+    public private(set) var reps: [FaceRep] = []
+    /// Live change from rest per side, nil before the rest or without a usable frame.
+    public private(set) var current: (left: Double, right: Double)?
+    public private(set) var isRestReady = false
+    public private(set) var isHeadTurned = false
+    public private(set) var isFaceVisible = false
+
+    private var restLeft: [Double] = []
+    private var restRight: [Double] = []
+    private var rest: (left: Double, right: Double)?
+    private var inRep = false
+    private var repStart: TimeInterval = 0
+    private var peakLeft = 0.0
+    private var peakRight = 0.0
+    private var frames = 0
+
+    public init(movement: FaceMovement) {
+        self.movement = movement
+    }
+
+    /// Mean symmetry of the counted movements, nil before the first one.
+    public var averageSymmetry: Double? {
+        reps.isEmpty ? nil : reps.map(\.symmetry).reduce(0, +) / Double(reps.count)
+    }
+
+    /// Switch movement. Each movement reads a different signal, so its rest is learned again.
+    public mutating func configure(movement: FaceMovement) {
+        self.movement = movement
+        restLeft = []
+        restRight = []
+        rest = nil
+        isRestReady = false
+        resetRep()
+        reps = []
+        current = nil
+    }
+
+    public mutating func reset() {
+        configure(movement: movement)
+    }
+
+    public mutating func process(_ frame: FaceFrame) -> [FaceEvent] {
+        var events: [FaceEvent] = []
+
+        let visible = !frame.isEmpty
+        if visible != isFaceVisible {
+            isFaceVisible = visible
+            events.append(.faceVisibilityChanged(visible))
+        }
+        guard visible else {
+            current = nil
+            return events
+        }
+
+        let turn = Face.turn(in: frame) ?? 0
+        let tilt = Face.tilt(in: frame) ?? 0
+        let turned = abs(turn) > maximumTurn || tilt > maximumTilt
+        if turned != isHeadTurned {
+            isHeadTurned = turned
+            events.append(.headTurnChanged(turned))
+        }
+        guard !turned,
+              let left = movement.signal.value(in: frame, side: .left),
+              let right = movement.signal.value(in: frame, side: .right) else {
+            current = nil
+            return events
+        }
+
+        // 1. Learn the rest.
+        guard let rest else {
+            restLeft.append(left)
+            restRight.append(right)
+            if restLeft.count >= restFrames, let l = restLeft.median, let r = restRight.median {
+                self.rest = (l, r)
+                isRestReady = true
+                events.append(.restReady)
+            }
+            return events
+        }
+
+        // 2. Change from rest, per side.
+        let dl = left - rest.left
+        let dr = right - rest.right
+        current = (dl, dr)
+        let active = max(dl, dr)
+
+        // 3. Count.
+        if !inRep, active > movement.low {
+            inRep = true
+            repStart = frame.timestamp
+        }
+        guard inRep else { return events }
+        frames += 1
+        peakLeft = max(peakLeft, dl)
+        peakRight = max(peakRight, dr)
+
+        if active < movement.low {
+            let duration = frame.timestamp - repStart
+            let stronger = max(peakLeft, peakRight)
+            if stronger >= movement.high, frames >= minimumFrames {
+                let weakerPeak = max(0, min(peakLeft, peakRight))
+                let symmetry = 100 * weakerPeak / stronger
+                let weaker: BodySide? = stronger - weakerPeak <= evenMargin * stronger
+                    ? nil : (peakLeft < peakRight ? .left : .right)
+                let rep = FaceRep(left: peakLeft, right: peakRight, symmetry: symmetry, weaker: weaker, duration: duration)
+                reps.append(rep)
+                events.append(.repCompleted(rep))
+            }
+            resetRep()
+        }
+        return events
+    }
+
+    private mutating func resetRep() {
+        inRep = false
+        peakLeft = 0
+        peakRight = 0
+        frames = 0
+    }
+}

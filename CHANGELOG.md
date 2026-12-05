@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 · 2026-12-05
+
+Facial movements, for facial physio (Bell's palsy). Same API and thresholds as KinesiaMotion for Android 0.5.0.
+
+- `FaceFrame`: one frame of a face (MediaPipe Face Mesh points by index, ARKit/MediaPipe blendshapes),
+  sides as the patient's. `swappingSides()` for detectors that see a mirror image.
+- `FaceProvider`: a stream of face frames, like `PoseProvider` for the body.
+- `FaceLibrary`: the five Sunnybrook movements (`browRaise`, `eyeClosure`, `smile`, `noseWrinkle`,
+  `lipPucker`). Brows, eyes and smile read blendshapes; nose and lips read point distances, because
+  MediaPipe's `noseSneer` stays near 0.
+- `FaceEngine`: learns the patient's rest, measures each side as a change from it, counts each movement
+  and reports a `FaceRep` with both peaks, the symmetry (weaker ÷ stronger) and the weaker side. Frames
+  with the head turned or tilted are skipped (`headTurnChanged`): turning faked asymmetry on video.
+- Checked on a device recording: normal smiles 96–100%, one-sided smiles 35–53%, brows 97%.
+
 ## 0.6.1 · 2026-12-05
 
 Fix: a rep seen on only a few frames counted, even with the elbow raised. Same rules as KinesiaMotion for Android 0.4.1.
