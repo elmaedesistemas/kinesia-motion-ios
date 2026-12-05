@@ -21,8 +21,11 @@ public struct Rep: Sendable, Equatable {
     public let peakVelocity: Double
     /// Average detector confidence of the measured joints, 0...1. nil when the source gives none.
     public let confidence: Double?
+    /// The joints were out of sight for too much of the rep (too few frames, or a long gap), so its
+    /// form couldn't be checked. Such a rep is rejected: a raised elbow could hide in the gaps.
+    public let lostTracking: Bool
 
-    public var isClean: Bool { faults.isEmpty }
+    public var isClean: Bool { faults.isEmpty && !lostTracking }
     /// From the peak back to rest. 0 for holds.
     public var returnDuration: TimeInterval { max(0, duration - riseDuration) }
 
@@ -32,7 +35,8 @@ public struct Rep: Sendable, Equatable {
         faults: Set<FormFeedback> = [],
         riseDuration: TimeInterval = 0,
         peakVelocity: Double = 0,
-        confidence: Double? = nil
+        confidence: Double? = nil,
+        lostTracking: Bool = false
     ) {
         self.peak = peak
         self.duration = duration
@@ -40,6 +44,7 @@ public struct Rep: Sendable, Equatable {
         self.riseDuration = riseDuration
         self.peakVelocity = peakVelocity
         self.confidence = confidence
+        self.lostTracking = lostTracking
     }
 }
 
@@ -86,6 +91,15 @@ public struct RepEngine: Sendable {
     public var space: MeasureSpace?
     /// Hold exercises: how far (degrees) the value may drift before the hold clock restarts.
     public var holdTolerance = 5.0
+    /// Fewest frames with the joints in view for a rep to count (a rep is ~1 s, 10+ frames at any rate).
+    public var minimumFramesPerRep = 5
+    /// Longest stretch (seconds) without the joints in view inside a rep before it no longer counts.
+    public var maximumGap: TimeInterval = 0.5
+    /// A frame is seen clearly when its measured joints' weakest confidence reaches this.
+    public var clearConfidence = 0.5
+    /// Least share of a rep's frames that must be seen clearly. With an arm overhead in side view,
+    /// Vision mixes up shoulder, elbow and wrist at low confidence and the angles turn into noise.
+    public var minimumClearShare = 0.3
 
     public private(set) var value: Double?
     public private(set) var best: Double = 0
@@ -113,6 +127,9 @@ public struct RepEngine: Sendable {
     private var previous: (value: Double, time: TimeInterval)?
     private var confidenceSum: Double = 0
     private var confidenceFrames = 0
+    private var lastFrameTime: TimeInterval?
+    private var longestGap: TimeInterval = 0
+    private var clearFrames = 0
 
     public init(definition: ExerciseDefinition, side: BodySide) {
         self.definition = definition
@@ -170,7 +187,8 @@ public struct RepEngine: Sendable {
                 faults: currentFaults,
                 riseDuration: peakTime - repStart,
                 peakVelocity: maxVelocity,
-                confidence: averageConfidence
+                confidence: averageConfidence,
+                lostTracking: trackingLost
             )))
         }
 
@@ -208,6 +226,7 @@ public struct RepEngine: Sendable {
             holdValues = []
             frames = 0
             faultFrames = [:]
+            clearFrames = (confidence ?? 1) >= clearConfidence ? 1 : 0
         }
 
         frames += 1
@@ -226,7 +245,8 @@ public struct RepEngine: Sendable {
                 faults: currentFaults,
                 riseDuration: (holdStart ?? repStart) - repStart,
                 peakVelocity: maxVelocity,
-                confidence: averageConfidence
+                confidence: averageConfidence,
+                lostTracking: trackingLost
             )))
         }
 
@@ -248,10 +268,17 @@ public struct RepEngine: Sendable {
         maxVelocity = 0
         confidenceSum = 0
         confidenceFrames = 0
+        lastFrameTime = time
+        longestGap = 0
+        clearFrames = 0
     }
 
     /// Per-frame bookkeeping for the rep's metrics.
     private mutating func track(_ value: Double, at time: TimeInterval) {
+        if let lastFrameTime { longestGap = max(longestGap, time - lastFrameTime) }
+        lastFrameTime = time
+        // A source without confidences (recordings, tests) counts as clear.
+        if (confidence ?? 1) >= clearConfidence { clearFrames += 1 }
         if value > repPeak {
             repPeak = value
             peakTime = time
@@ -261,6 +288,13 @@ public struct RepEngine: Sendable {
             confidenceSum += confidence
             confidenceFrames += 1
         }
+    }
+
+    /// Too few frames, a long gap, or mostly unclear frames with the joints in view during this rep.
+    private var trackingLost: Bool {
+        frames < minimumFramesPerRep
+            || longestGap > maximumGap
+            || Double(clearFrames) < minimumClearShare * Double(max(frames, 1))
     }
 
     private var averageConfidence: Double? {

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1 · 2026-12-05
+
+Fix: a rep seen on only a few frames counted, even with the elbow raised. Same rules as KinesiaMotion for Android 0.4.1.
+
+- A rep now counts only when the joints were in view for it: at least `minimumFramesPerRep` frames (5),
+  no stretch longer than `maximumGap` (0.5 s) without them, and at least `minimumClearShare` (30%) of its
+  frames seen clearly (weakest joint confidence ≥ `clearConfidence`, 0.5). Otherwise it is rejected
+  with `Rep.lostTracking` set and no faults, so the app can say it couldn't see the patient.
+- Seen on device: elbow flexion in side view with the arm overhead. Vision lost the shoulder and elbow
+  on most frames and a 3-frame rep counted; the raised elbow was hidden in the gaps.
+
 ## 0.6.0 · 2026-11-12
 
 Four new exercises, twelve in all. Same ids and thresholds as KinesiaMotion for Android 0.4.0.

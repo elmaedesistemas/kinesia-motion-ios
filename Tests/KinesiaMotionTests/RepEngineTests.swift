@@ -66,6 +66,51 @@ struct RepEngineTests {
         #expect(engine.value == nil)
     }
 
+    /// Seen on device (5/12/26): with the elbow raised in side view, Vision lost the arm on most frames
+    /// and a rep built from 2–3 frames counted, its raised elbow hidden in the gaps.
+    @Test func repSeenOnTooFewFramesDoesNotCount() {
+        var engine = makeEngine()
+        let poses = [10.0, 140, 140, 10].enumerated().map { elbowPose(flexion: $1, time: Double($0) * 0.1) }
+        let events = poses.flatMap { engine.process($0) }
+
+        #expect(engine.count == 0)
+        #expect(engine.rejected.first?.lostTracking == true)
+        #expect(engine.rejected.first?.faults.isEmpty == true)
+        #expect(events.contains { if case .repRejected = $0 { true } else { false } })
+    }
+
+    @Test func repWithALongGapDoesNotCount() {
+        var engine = makeEngine()
+        // Rising for 0.4 s, then nothing for 0.8 s (arm out of sight), then back down.
+        let rise = [10.0, 50, 90, 120, 140].enumerated().map { elbowPose(flexion: $1, time: Double($0) * 0.1) }
+        let fall = [120.0, 80, 40, 10].enumerated().map { elbowPose(flexion: $1, time: 1.2 + Double($0) * 0.1) }
+        (rise + fall).forEach { _ = engine.process($0) }
+
+        #expect(engine.count == 0)
+        #expect(engine.rejected.first?.lostTracking == true)
+    }
+
+    /// Same session, later: arm overhead in side view, joints mixed up at low confidence on most frames.
+    @Test func repSeenMostlyAtLowConfidenceDoesNotCount() {
+        var engine = makeEngine()
+        let poses = oneRep(peak: 130).enumerated().map { index, pose in
+            var unclear = pose
+            let value = index % 4 == 0 ? 0.9 : 0.35
+            unclear.confidence = Dictionary(uniqueKeysWithValues: pose.points.keys.map { ($0, value) })
+            return unclear
+        }
+        poses.forEach { _ = engine.process($0) }
+
+        #expect(engine.count == 0)
+        #expect(engine.rejected.first?.lostTracking == true)
+    }
+
+    @Test func steadyRepIsWellTracked() {
+        var engine = makeEngine()
+        oneRep(peak: 130).forEach { _ = engine.process($0) }
+        #expect(engine.reps.first?.lostTracking == false)
+    }
+
     @Test func resetStartsOver() {
         var engine = makeEngine()
         oneRep(peak: 130).forEach { _ = engine.process($0) }
