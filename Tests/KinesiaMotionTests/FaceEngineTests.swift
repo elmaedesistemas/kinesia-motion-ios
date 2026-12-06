@@ -166,9 +166,29 @@ struct FaceEngineTests {
         #expect(swapped[FaceLandmark.noseTip] == frame[FaceLandmark.noseTip])
     }
 
+    /// The sheet's movements read from per-side coefficients: a weak left side shows up in each.
+    @Test(arguments: [FaceLibrary.browDown, FaceLibrary.upperLipRaise, FaceLibrary.closedSmile,
+                      FaceLibrary.lowerLipDown, FaceLibrary.pout, FaceLibrary.lipPress])
+    func sheetMovementsShowTheWeakerSide(movement: FaceMovement) throws {
+        guard case let .blendshape(leftName, rightName) = movement.signal else {
+            Issue.record("\(movement.id) isn't read from coefficients"); return
+        }
+        var engine = FaceEngine(movement: movement)
+        var frames = (0..<30).map { face(Double($0) / 30, blendshapes: [leftName: 0.02, rightName: 0.02]) }
+        let shape: [Double] = [0, 0.3, 0.6, 0.9, 1, 1, 1, 1, 0.9, 0.6, 0.3, 0]
+        for (i, k) in shape.enumerated() {
+            frames.append(face(1 + Double(i) / 30, blendshapes: [leftName: 0.02 + k * 0.2, rightName: 0.02 + k * 0.6]))
+        }
+        frames.forEach { _ = engine.process($0) }
+        let rep = try #require(engine.reps.first)
+        #expect(abs(rep.symmetry - 33.3) < 1)
+        #expect(rep.weaker == .left)
+    }
+
     @Test func libraryIdsAreUnique() {
         let ids = FaceLibrary.all.map(\.id)
         #expect(Set(ids).count == ids.count)
         #expect(FaceLibrary.movement(id: "face.smile") == FaceLibrary.smile)
+        #expect(FaceLibrary.all.count == 11)
     }
 }

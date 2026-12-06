@@ -66,7 +66,8 @@ public struct FaceMovement: Identifiable, Sendable, Hashable, Codable {
     }
 }
 
-/// The Sunnybrook voluntary movements. Thresholds come from a healthy face on video (5/12/26).
+/// The facial movements. The first five are Sunnybrook's voluntary movements, with thresholds from a
+/// healthy face on video (5/12/26).
 public enum FaceLibrary {
     /// Raise the eyebrows (forehead wrinkle).
     public static let browRaise = FaceMovement(
@@ -75,7 +76,7 @@ public enum FaceLibrary {
         low: 0.15, high: 0.4
     )
 
-    /// Close the eyes gently. The blink coefficient has a resting bias per side, so it's read as a
+    /// Close the eyes (tightly, as the physio's sheet asks). The blink coefficient has a resting bias per side, so it's read as a
     /// change from this session's rest.
     public static let eyeClosure = FaceMovement(
         id: "face.eyeClosure",
@@ -107,7 +108,57 @@ public enum FaceLibrary {
         low: 0.015, high: 0.03
     )
 
-    public static let all: [FaceMovement] = [browRaise, eyeClosure, smile, noseWrinkle, lipPucker]
+    // The rest of a Bell's palsy home sheet (physio's sheet, 5/12/26), read from MediaPipe's
+    // per-side expression coefficients. Thresholds are provisional: set above the resting noise of a
+    // patient video, not yet checked against a healthy face doing each one.
+
+    /// Frown: pull the eyebrows down and together.
+    public static let browDown = FaceMovement(
+        id: "face.browDown",
+        signal: .blendshape(left: "browDownLeft", right: "browDownRight"),
+        low: 0.15, high: 0.35
+    )
+
+    /// Raise the upper lip, showing the upper teeth.
+    public static let upperLipRaise = FaceMovement(
+        id: "face.upperLipRaise",
+        signal: .blendshape(left: "mouthUpperUpLeft", right: "mouthUpperUpRight"),
+        low: 0.15, high: 0.35
+    )
+
+    /// Smile with the lips closed. Same coefficient as `smile`, kept apart so the physio sees each.
+    public static let closedSmile = FaceMovement(
+        id: "face.closedSmile",
+        signal: .blendshape(left: "mouthSmileLeft", right: "mouthSmileRight"),
+        low: 0.12, high: 0.3
+    )
+
+    /// Show the lower teeth: pull the lower lip down.
+    public static let lowerLipDown = FaceMovement(
+        id: "face.lowerLipDown",
+        signal: .blendshape(left: "mouthLowerDownLeft", right: "mouthLowerDownRight"),
+        low: 0.15, high: 0.35
+    )
+
+    /// Pout: turn the mouth corners down.
+    public static let pout = FaceMovement(
+        id: "face.pout",
+        signal: .blendshape(left: "mouthFrownLeft", right: "mouthFrownRight"),
+        low: 0.1, high: 0.25
+    )
+
+    /// Press the lips together.
+    public static let lipPress = FaceMovement(
+        id: "face.lipPress",
+        signal: .blendshape(left: "mouthPressLeft", right: "mouthPressRight"),
+        low: 0.1, high: 0.25
+    )
+
+    /// In session order: top of the face to the bottom.
+    public static let all: [FaceMovement] = [
+        browRaise, browDown, eyeClosure, noseWrinkle, smile, closedSmile,
+        upperLipRaise, lowerLipDown, pout, lipPucker, lipPress,
+    ]
 
     public static func movement(id: String) -> FaceMovement? {
         all.first { $0.id == id }

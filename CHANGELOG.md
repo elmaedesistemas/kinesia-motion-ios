@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 · 2026-12-06
+
+The rest of a Bell's palsy home exercise sheet (physio's sheet, 5/12/26), so the app can run it whole:
+
+- New movements, read from MediaPipe's per-side expression coefficients: `browDown` (frown),
+  `upperLipRaise`, `closedSmile` (smile with the lips closed), `lowerLipDown` (show the lower teeth),
+  `pout` (mouth corners down) and `lipPress`.
+- Thresholds are provisional: set above the resting noise of a patient video (99th percentile
+  0.02–0.08 for these coefficients), not yet checked against a healthy face doing each one.
+- `FaceLibrary.all` now lists the 11 movements in session order, top of the face to the bottom.
+- Not added, because the face model can't measure them: flaring the nostrils (below the point noise),
+  blowing (`cheekPuff` stays at 0) and tensing the neck (no neck points).
+
 ## 0.8.0 · 2026-12-06
 
 Fixes from a recording of a patient with a left Bell's palsy doing the five movements (5/12/26). Same API and thresholds as KinesiaMotion for Android 0.6.0.
