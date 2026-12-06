@@ -14,9 +14,11 @@ import Testing
 
 /// A face looking at the camera, 200 px between the outer eye corners. The patient's left is on
 /// the image's right (an un-mirrored view). `turn` slides the nose sideways (eye spans),
-/// `tilt` lifts the left eye corner (pixels), `nostrilLift` raises both nostrils (pixels).
+/// `tilt` lifts the left eye corner (pixels), `nostrilLift` raises both nostrils (pixels),
+/// `cornerIn` moves each mouth corner toward the image center (pixels, negative = outward).
 private func face(_ time: TimeInterval, blendshapes: [String: Double] = [:],
-                  turn: Double = 0, tilt: CGFloat = 0, nostrilLift: (left: CGFloat, right: CGFloat) = (0, 0)) -> FaceFrame {
+                  turn: Double = 0, tilt: CGFloat = 0, nostrilLift: (left: CGFloat, right: CGFloat) = (0, 0),
+                  cornerIn: (left: CGFloat, right: CGFloat) = (0, 0), hand: Bool = false) -> FaceFrame {
     FaceFrame(points: [
         FaceLandmark.leftEyeOuter: CGPoint(x: 300, y: 300 - tilt),
         FaceLandmark.rightEyeOuter: CGPoint(x: 100, y: 300),
@@ -26,13 +28,13 @@ private func face(_ time: TimeInterval, blendshapes: [String: Double] = [:],
         FaceLandmark.leftNostril: CGPoint(x: 225, y: 400 - nostrilLift.left),
         FaceLandmark.rightNostril: CGPoint(x: 175, y: 400 - nostrilLift.right),
         FaceLandmark.upperLip: CGPoint(x: 200, y: 440),
-        FaceLandmark.leftMouthCorner: CGPoint(x: 250, y: 450),
-        FaceLandmark.rightMouthCorner: CGPoint(x: 150, y: 450),
-    ], blendshapes: blendshapes, timestamp: time)
+        FaceLandmark.leftMouthCorner: CGPoint(x: 250 - cornerIn.left, y: 450),
+        FaceLandmark.rightMouthCorner: CGPoint(x: 150 + cornerIn.right, y: 450),
+    ], blendshapes: blendshapes, timestamp: time, isHandOverFace: hand)
 }
 
-private func smile(_ time: TimeInterval, left: Double, right: Double, turn: Double = 0) -> FaceFrame {
-    face(time, blendshapes: ["mouthSmileLeft": left, "mouthSmileRight": right], turn: turn)
+private func smile(_ time: TimeInterval, left: Double, right: Double, turn: Double = 0, hand: Bool = false) -> FaceFrame {
+    face(time, blendshapes: ["mouthSmileLeft": left, "mouthSmileRight": right], turn: turn, hand: hand)
 }
 
 /// 1 s of rest, then a smile that rises to (left, right) and comes back, at 30 FPS.
@@ -122,6 +124,35 @@ struct FaceEngineTests {
         let rep = try #require(engine.reps.first)
         #expect(rep.weaker == .right)
         #expect(rep.symmetry < 40)
+    }
+
+    /// Seen on a patient with a left palsy (5/12/26): puckering, the healthy right corner moves in and
+    /// pushes the lips across, so the weak left corner moves out. Against the lip center the left
+    /// looked like it moved more; against the midline it's the weaker side.
+    @Test func puckerAgainstTheMidline() throws {
+        var engine = FaceEngine(movement: FaceLibrary.lipPucker)
+        (0..<30).forEach { _ = engine.process(face(Double($0) / 30)) }
+        let moves: [CGFloat] = [0, 4, 8, 12, 14, 14, 14, 12, 8, 4, 0]
+        for (i, k) in moves.enumerated() {
+            _ = engine.process(face(1 + Double(i) / 30, cornerIn: (-k / 2, k)))
+        }
+        let rep = try #require(engine.reps.first)
+        #expect(rep.weaker == .left)
+        #expect(rep.symmetry < 10)
+    }
+
+    @Test func handOverFaceMarksTheRepAssisted() throws {
+        var engine = FaceEngine(movement: FaceLibrary.smile)
+        (0..<30).forEach { _ = engine.process(smile(Double($0) / 30, left: 0.02, right: 0.02)) }
+        var events: [FaceEvent] = []
+        let shape: [Double] = [0, 0.3, 0.6, 0.9, 1, 1, 0.9, 0.6, 0.3, 0]
+        for (i, k) in shape.enumerated() {
+            events += engine.process(smile(1 + Double(i) / 30, left: 0.02 + 0.6 * k, right: 0.02 + 0.8 * k, hand: i == 4))
+        }
+        #expect(events.contains(.handOverFaceChanged(true)))
+        let rep = try #require(engine.reps.first)
+        #expect(rep.assisted)
+        #expect(engine.averageSymmetry == nil)
     }
 
     /// Seen with a mirrored recording (5/12/26): left and right came out swapped until flipped.

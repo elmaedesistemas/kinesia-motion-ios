@@ -17,16 +17,22 @@ import Foundation
 ///   (478 points); only the ones `FaceMovement` and `FaceEngine` use need to be there.
 /// - `blendshapes`: expression coefficients 0...1 by ARKit/MediaPipe name (`mouthSmileLeft`…),
 ///   where "Left" is the patient's left.
+/// - `isHandOverFace`: a hand covers part of the face (the patient helping the weak side with a
+///   finger, as physios often ask). The face detector still guesses the hidden points, so reps done
+///   like this are marked assisted and left out of the symmetry. Providers that can't tell leave it false.
 /// - An empty frame (no points) means no face in view.
 public struct FaceFrame: Sendable, Equatable {
     public var points: [Int: CGPoint]
     public var blendshapes: [String: Double]
     public var timestamp: TimeInterval
+    public var isHandOverFace: Bool
 
-    public init(points: [Int: CGPoint], blendshapes: [String: Double] = [:], timestamp: TimeInterval) {
+    public init(points: [Int: CGPoint], blendshapes: [String: Double] = [:], timestamp: TimeInterval,
+                isHandOverFace: Bool = false) {
         self.points = points
         self.blendshapes = blendshapes
         self.timestamp = timestamp
+        self.isHandOverFace = isHandOverFace
     }
 
     public var isEmpty: Bool { points.isEmpty }
@@ -47,7 +53,7 @@ public struct FaceFrame: Sendable, Equatable {
                 : name.hasSuffix("Right") ? String(name.dropLast(5)) + "Left" : name
             shapes[other] = value
         }
-        return FaceFrame(points: swapped, blendshapes: shapes, timestamp: timestamp)
+        return FaceFrame(points: swapped, blendshapes: shapes, timestamp: timestamp, isHandOverFace: isHandOverFace)
     }
 }
 

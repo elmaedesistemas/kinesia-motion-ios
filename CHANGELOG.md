@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0 · 2026-12-06
+
+Fixes from a recording of a patient with a left Bell's palsy doing the five movements (5/12/26). Same API and thresholds as KinesiaMotion for Android 0.6.0.
+
+- `lipPucker` now reads each mouth corner's distance to the face's midline (new signal
+  `towardMidline`), not to the lip center. Puckering, the healthy corner moves in and pushes the lips
+  across, so the weak corner moves out; against the lip center the weak side looked stronger
+  (37% "right side weaker" for a left palsy). Against the midline the same reps read left weaker.
+- `noseWrinkle` now reads the nostril's height under the eye line (new signal `towardEyeLine`), which
+  squinting doesn't move, with thresholds raised to 0.02 / 0.04 eye spans. The old 0.012 sat at about
+  twice the point noise, so noise counted as reps (78–94% for a nose that barely moved).
+- `FaceFrame.isHandOverFace`, `FaceRep.assisted` and `FaceEvent.handOverFaceChanged`: a rep done
+  with a hand over the face (the patient helping the weak side, as the physio's sheet asks) counts but
+  is marked assisted and left out of `averageSymmetry`. Providers that can't tell leave it false.
+- `Face.axes(in:)`: the face's own axes (midline and eye line, in eye spans) for point measures.
+- Movement ids don't change; saved sessions keep their meaning.
+
 ## 0.7.0 · 2026-12-05
 
 Facial movements, for facial physio (Bell's palsy). Same API and thresholds as KinesiaMotion for Android 0.5.0.

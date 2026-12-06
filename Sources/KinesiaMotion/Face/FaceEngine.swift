@@ -19,13 +19,18 @@ public struct FaceRep: Sendable, Equatable {
     /// The side that moved less, nil when both moved the same (within `FaceEngine.evenMargin`).
     public let weaker: BodySide?
     public let duration: TimeInterval
+    /// A hand was over the face during the rep: the patient helped the weak side. It counts as done,
+    /// but its numbers aren't the face's own movement, so it stays out of `averageSymmetry`.
+    public let assisted: Bool
 
-    public init(left: Double, right: Double, symmetry: Double, weaker: BodySide?, duration: TimeInterval) {
+    public init(left: Double, right: Double, symmetry: Double, weaker: BodySide?, duration: TimeInterval,
+                assisted: Bool = false) {
         self.left = left
         self.right = right
         self.symmetry = symmetry
         self.weaker = weaker
         self.duration = duration
+        self.assisted = assisted
     }
 }
 
@@ -39,6 +44,8 @@ public enum FaceEvent: Sendable, Equatable {
     case headTurnChanged(Bool)
     /// The face came into view or left it.
     case faceVisibilityChanged(Bool)
+    /// A hand came over the face (`true`) or left it (`false`). Reps meanwhile are marked assisted.
+    case handOverFaceChanged(Bool)
 }
 
 /// Turns a stream of face frames into movements with a symmetry per side.
@@ -49,6 +56,7 @@ public enum FaceEvent: Sendable, Equatable {
 /// 2. A movement starts when either side passes `movement.low` and is over when both are back under it.
 ///    It counts when the stronger side passed `movement.high`.
 /// 3. Frames with the head turned or tilted are skipped.
+/// 4. A rep with a hand over the face at any point is marked assisted.
 public struct FaceEngine: Sendable {
     public private(set) var movement: FaceMovement
 
@@ -69,6 +77,7 @@ public struct FaceEngine: Sendable {
     public private(set) var isRestReady = false
     public private(set) var isHeadTurned = false
     public private(set) var isFaceVisible = false
+    public private(set) var isHandOverFace = false
 
     private var restLeft: [Double] = []
     private var restRight: [Double] = []
@@ -78,14 +87,16 @@ public struct FaceEngine: Sendable {
     private var peakLeft = 0.0
     private var peakRight = 0.0
     private var frames = 0
+    private var assisted = false
 
     public init(movement: FaceMovement) {
         self.movement = movement
     }
 
-    /// Mean symmetry of the counted movements, nil before the first one.
+    /// Mean symmetry of the unassisted reps, nil before the first one.
     public var averageSymmetry: Double? {
-        reps.isEmpty ? nil : reps.map(\.symmetry).reduce(0, +) / Double(reps.count)
+        let own = reps.filter { !$0.assisted }
+        return own.isEmpty ? nil : own.map(\.symmetry).reduce(0, +) / Double(own.count)
     }
 
     /// Switch movement. Each movement reads a different signal, so its rest is learned again.
@@ -115,6 +126,10 @@ public struct FaceEngine: Sendable {
         guard visible else {
             current = nil
             return events
+        }
+        if frame.isHandOverFace != isHandOverFace {
+            isHandOverFace = frame.isHandOverFace
+            events.append(.handOverFaceChanged(frame.isHandOverFace))
         }
 
         let turn = Face.turn(in: frame) ?? 0
@@ -156,6 +171,7 @@ public struct FaceEngine: Sendable {
         }
         guard inRep else { return events }
         frames += 1
+        if frame.isHandOverFace { assisted = true }
         peakLeft = max(peakLeft, dl)
         peakRight = max(peakRight, dr)
 
@@ -167,7 +183,8 @@ public struct FaceEngine: Sendable {
                 let symmetry = 100 * weakerPeak / stronger
                 let weaker: BodySide? = stronger - weakerPeak <= evenMargin * stronger
                     ? nil : (peakLeft < peakRight ? .left : .right)
-                let rep = FaceRep(left: peakLeft, right: peakRight, symmetry: symmetry, weaker: weaker, duration: duration)
+                let rep = FaceRep(left: peakLeft, right: peakRight, symmetry: symmetry, weaker: weaker,
+                                  duration: duration, assisted: assisted)
                 reps.append(rep)
                 events.append(.repCompleted(rep))
             }
@@ -181,5 +198,6 @@ public struct FaceEngine: Sendable {
         peakLeft = 0
         peakRight = 0
         frames = 0
+        assisted = false
     }
 }

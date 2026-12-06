@@ -17,6 +17,15 @@ public enum FaceSignal: Sendable, Hashable, Codable {
     /// A distance that shrinks with the movement (e.g. nostril to inner eye corner when wrinkling
     /// the nose), in units of the outer eye-corner distance. Reads as how much it shrank.
     case shrinks(left: [Int], right: [Int])
+    /// A point moving toward the face's midline (the perpendicular bisector of the outer eye corners),
+    /// in eye spans. Reads as the negated distance to the midline, so it grows as the point moves in.
+    /// Unlike `.shrinks` against a point that moves too (the lip center), the midline stays put: in
+    /// facial palsy the healthy side pushes the lips across, and a moving reference credited the weak side.
+    case towardMidline(left: Int, right: Int)
+    /// A point rising toward the eye line (the line through the outer eye corners), in eye spans.
+    /// Reads as the negated distance below the line. Squinting barely moves the outer corners, so it
+    /// doesn't leak into it the way it does into the inner corner.
+    case towardEyeLine(left: Int, right: Int)
 
     /// The raw value on one side, or nil when the frame lacks what it needs.
     /// For `.shrinks` the value is the negated distance, so it grows with the movement too.
@@ -29,6 +38,12 @@ public enum FaceSignal: Sendable, Hashable, Codable {
             guard pair.count == 2, let a = frame[pair[0]], let b = frame[pair[1]],
                   let scale = Face.eyeSpan(in: frame) else { return nil }
             return -Double(hypot(a.x - b.x, a.y - b.y)) / scale
+        case let .towardMidline(left, right):
+            guard let point = frame[side == .left ? left : right], let axes = Face.axes(in: frame) else { return nil }
+            return -abs(axes.across(point))
+        case let .towardEyeLine(left, right):
+            guard let point = frame[side == .left ? left : right], let axes = Face.axes(in: frame) else { return nil }
+            return -abs(axes.down(point))
         }
     }
 }
@@ -76,20 +91,20 @@ public enum FaceLibrary {
     )
 
     /// Wrinkle the nose (snarl). The `noseSneer` coefficients stay near 0 on MediaPipe, so it's read
-    /// from the points: the nostril rises toward the inner eye corner.
+    /// from the points: the nostril rises toward the eye line. Thresholds sit well above the point
+    /// noise (~0.007 eye spans on a patient video, 5/12/26), which used to count noise as reps.
     public static let noseWrinkle = FaceMovement(
         id: "face.noseWrinkle",
-        signal: .shrinks(left: [FaceLandmark.leftNostril, FaceLandmark.leftEyeInner],
-                         right: [FaceLandmark.rightNostril, FaceLandmark.rightEyeInner]),
-        low: 0.012, high: 0.03
+        signal: .towardEyeLine(left: FaceLandmark.leftNostril, right: FaceLandmark.rightNostril),
+        low: 0.02, high: 0.04
     )
 
-    /// Pucker the lips (whistle). Each mouth corner moves toward the center of the lip.
+    /// Pucker the lips (whistle): each mouth corner moves toward the face's midline. With a facial
+    /// palsy the weak corner stays put or is pushed out by the healthy side (patient video, 5/12/26).
     public static let lipPucker = FaceMovement(
         id: "face.lipPucker",
-        signal: .shrinks(left: [FaceLandmark.leftMouthCorner, FaceLandmark.upperLip],
-                         right: [FaceLandmark.rightMouthCorner, FaceLandmark.upperLip]),
-        low: 0.012, high: 0.03
+        signal: .towardMidline(left: FaceLandmark.leftMouthCorner, right: FaceLandmark.rightMouthCorner),
+        low: 0.015, high: 0.03
     )
 
     public static let all: [FaceMovement] = [browRaise, eyeClosure, smile, noseWrinkle, lipPucker]
@@ -101,6 +116,32 @@ public enum FaceLibrary {
 
 /// Face geometry shared by the measures and the head check.
 public enum Face {
+    /// The face's own axes: origin between the outer eye corners, `across` along the eye line
+    /// (positive toward the patient's left eye), `down` perpendicular to it, both in eye spans.
+    /// Head roll and camera distance cancel out.
+    public struct Axes: Sendable {
+        let origin: CGPoint
+        let unit: CGVector
+        let span: Double
+
+        /// Signed distance from the midline, in eye spans.
+        public func across(_ point: CGPoint) -> Double {
+            Double((point.x - origin.x) * unit.dx + (point.y - origin.y) * unit.dy) / span
+        }
+
+        /// Signed distance from the eye line, in eye spans.
+        public func down(_ point: CGPoint) -> Double {
+            Double(-(point.x - origin.x) * unit.dy + (point.y - origin.y) * unit.dx) / span
+        }
+    }
+
+    public static func axes(in frame: FaceFrame) -> Axes? {
+        guard let left = frame[FaceLandmark.leftEyeOuter], let right = frame[FaceLandmark.rightEyeOuter],
+              let span = eyeSpan(in: frame) else { return nil }
+        let unit = CGVector(dx: (left.x - right.x) / span, dy: (left.y - right.y) / span)
+        return Axes(origin: CGPoint(x: (left.x + right.x) / 2, y: (left.y + right.y) / 2), unit: unit, span: span)
+    }
+
     /// Distance between the outer eye corners: the face's own ruler, so the camera distance cancels out.
     public static func eyeSpan(in frame: FaceFrame) -> Double? {
         guard let left = frame[FaceLandmark.leftEyeOuter], let right = frame[FaceLandmark.rightEyeOuter] else { return nil }
