@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0 · 2026-12-09
+
+The 30-second chair stand test (CDC STEADI), so the apps can run it with the camera:
+
+- `ChairStandTest`: counts full stands from a chair in 30 s, side view. Reads the thigh from
+  vertical (seated ≥ 60°, standing ≤ 25°) and the knee (≤ 30° flexion to call it standing), so a
+  half stand doesn't count. Ready once the patient sits still for 0.5 s; `start(at:)` after the
+  app's countdown; finishes by itself or with `stop(at:)`. More than halfway up when time runs out
+  counts (CDC rule). Picks the leg the detector sees better each frame.
+- `ChairStandResult`: stands, when each one happened, whether the last was a half stand, duration
+  and the share of frames where the leg was seen.
+- `ChairStandNorms` and `ReferenceSex`: CDC "below average" cutoffs by age (60–94) and sex.
+- Same thresholds and rules as KinesiaMotion for Android 0.10.0.
+
 ## 0.9.0 · 2026-12-06
 
 The rest of a Bell's palsy home exercise sheet (physio's sheet, 5/12/26), so the app can run it whole:
