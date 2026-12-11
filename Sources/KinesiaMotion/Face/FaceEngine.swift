@@ -22,15 +22,35 @@ public struct FaceRep: Sendable, Equatable {
     /// A hand was over the face during the rep: the patient helped the weak side. It counts as done,
     /// but its numbers aren't the face's own movement, so it stays out of `averageSymmetry`.
     public let assisted: Bool
+    /// Guided attempts only: neither side moved past the noise (`movement.low`), so there is no
+    /// symmetry to tell (`symmetry` is 0, `weaker` nil). It is still a result: each side's movement
+    /// is kept as measured, 0 or below included. It stays out of `averageSymmetry`.
+    public let isStill: Bool
 
     public init(left: Double, right: Double, symmetry: Double, weaker: BodySide?, duration: TimeInterval,
-                assisted: Bool = false) {
+                assisted: Bool = false, isStill: Bool = false) {
         self.left = left
         self.right = right
         self.symmetry = symmetry
         self.weaker = weaker
         self.duration = duration
         self.assisted = assisted
+        self.isStill = isStill
+    }
+}
+
+/// Timing of guided attempts: the patient moves when told and relaxes when told, and each attempt
+/// is measured whatever it reached. For a test, where a weak side that barely moves is the result
+/// and not a missed rep.
+public struct FaceGuide: Sendable, Equatable {
+    /// Seconds to move (the instruction is spoken at the start).
+    public var move: TimeInterval
+    /// Seconds to relax before the next attempt.
+    public var relax: TimeInterval
+
+    public init(move: TimeInterval = 4, relax: TimeInterval = 3) {
+        self.move = move
+        self.relax = relax
     }
 }
 
@@ -38,6 +58,8 @@ public struct FaceRep: Sendable, Equatable {
 public enum FaceEvent: Sendable, Equatable {
     /// The rest was learned: movements count from now on.
     case restReady
+    /// Guided attempts: move now. The attempt ends with `.repCompleted` after `FaceGuide.move`.
+    case attemptStarted
     case repCompleted(FaceRep)
     /// The head turned or tilted too much (`true`), or came back to facing the camera (`false`).
     /// While turned, frames are skipped: turning fakes asymmetry.
@@ -57,8 +79,14 @@ public enum FaceEvent: Sendable, Equatable {
 ///    It counts when the stronger side passed `movement.high`.
 /// 3. Frames with the head turned or tilted are skipped.
 /// 4. A rep with a hand over the face at any point is marked assisted.
+///
+/// With a `guide`, step 2 changes: there are no thresholds. Attempts follow the clock (move, relax,
+/// move…) and each one keeps each side's largest change from rest, whatever it is: 0 and negative
+/// values are results too. An attempt where neither side passed `movement.low` is `isStill`.
 public struct FaceEngine: Sendable {
     public private(set) var movement: FaceMovement
+    /// Guided attempts instead of counting by thresholds. Set it before the rest is learned.
+    public var guide: FaceGuide?
 
     /// Frames facing the camera that make up the rest (~0.7 s at 30 FPS).
     public var restFrames = 20
@@ -88,6 +116,8 @@ public struct FaceEngine: Sendable {
     private var peakRight = 0.0
     private var frames = 0
     private var assisted = false
+    /// Guided: when the next attempt starts (camera time).
+    private var nextAttempt: TimeInterval?
 
     public init(movement: FaceMovement) {
         self.movement = movement
@@ -95,7 +125,7 @@ public struct FaceEngine: Sendable {
 
     /// Mean symmetry of the unassisted reps, nil before the first one.
     public var averageSymmetry: Double? {
-        let own = reps.filter { !$0.assisted }
+        let own = reps.filter { !$0.assisted && !$0.isStill }
         return own.isEmpty ? nil : own.map(\.symmetry).reduce(0, +) / Double(own.count)
     }
 
@@ -106,6 +136,7 @@ public struct FaceEngine: Sendable {
         restRight = []
         rest = nil
         isRestReady = false
+        nextAttempt = nil
         resetRep()
         reps = []
         current = nil
@@ -153,6 +184,7 @@ public struct FaceEngine: Sendable {
             if restLeft.count >= restFrames, let l = restLeft.median, let r = restRight.median {
                 self.rest = (l, r)
                 isRestReady = true
+                nextAttempt = frame.timestamp
                 events.append(.restReady)
             }
             return events
@@ -162,6 +194,9 @@ public struct FaceEngine: Sendable {
         let dl = left - rest.left
         let dr = right - rest.right
         current = (dl, dr)
+        if let guide {
+            return events + attempt(frame, dl: dl, dr: dr, guide: guide)
+        }
         let active = max(dl, dr)
 
         // 3. Count.
@@ -191,6 +226,48 @@ public struct FaceEngine: Sendable {
             resetRep()
         }
         return events
+    }
+
+    /// Guided: start, measure and end attempts by the clock.
+    private mutating func attempt(_ frame: FaceFrame, dl: Double, dr: Double, guide: FaceGuide) -> [FaceEvent] {
+        var events: [FaceEvent] = []
+        if !inRep {
+            guard frame.timestamp >= (nextAttempt ?? frame.timestamp) else { return events }
+            inRep = true
+            repStart = frame.timestamp
+            peakLeft = -.infinity
+            peakRight = -.infinity
+            events.append(.attemptStarted)
+        }
+        frames += 1
+        if frame.isHandOverFace { assisted = true }
+        peakLeft = max(peakLeft, dl)
+        peakRight = max(peakRight, dr)
+
+        let duration = frame.timestamp - repStart
+        guard duration >= guide.move else { return events }
+        // Too few frames facing the camera (head turned, face lost): measure it again.
+        if frames >= minimumFrames {
+            let rep = guidedRep(duration: duration)
+            reps.append(rep)
+            events.append(.repCompleted(rep))
+        }
+        resetRep()
+        nextAttempt = frame.timestamp + guide.relax
+        return events
+    }
+
+    private func guidedRep(duration: TimeInterval) -> FaceRep {
+        let stronger = max(peakLeft, peakRight)
+        guard stronger >= movement.low else {
+            return FaceRep(left: peakLeft, right: peakRight, symmetry: 0, weaker: nil, duration: duration,
+                           assisted: assisted, isStill: true)
+        }
+        let weakerPeak = max(0, min(peakLeft, peakRight))
+        let weaker: BodySide? = stronger - weakerPeak <= evenMargin * stronger
+            ? nil : (peakLeft < peakRight ? .left : .right)
+        return FaceRep(left: peakLeft, right: peakRight, symmetry: min(100, 100 * weakerPeak / stronger),
+                       weaker: weaker, duration: duration, assisted: assisted)
     }
 
     private mutating func resetRep() {

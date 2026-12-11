@@ -191,4 +191,74 @@ struct FaceEngineTests {
         #expect(FaceLibrary.movement(id: "face.smile") == FaceLibrary.smile)
         #expect(FaceLibrary.all.count == 11)
     }
+
+    // MARK: - Guided attempts (symmetry test)
+
+    /// A guided engine that just learned its rest (20 frames): the first attempt starts on the next frame.
+    private func guided() -> FaceEngine {
+        var engine = FaceEngine(movement: FaceLibrary.smile)
+        engine.guide = FaceGuide(move: 1, relax: 0.5)
+        (0..<20).forEach { _ = engine.process(smile(Double($0) / 30, left: 0.02, right: 0.02)) }
+        return engine
+    }
+
+    /// One attempt from `start`, 1 s long, rising to (left, right) and back.
+    private func attempt(_ engine: inout FaceEngine, from start: TimeInterval, left: Double, right: Double) -> [FaceEvent] {
+        (0...31).flatMap { i -> [FaceEvent] in
+            let k = sin(Double(i) / 31 * .pi)
+            return engine.process(smile(start + Double(i) / 30, left: 0.02 + k * left, right: 0.02 + k * right))
+        }
+    }
+
+    @Test func guidedAttemptMeasuresASmallMovement() throws {
+        var engine = guided()
+        // Well under `high` (0.3 for the smile): counting by thresholds would drop it.
+        let events = attempt(&engine, from: 1, left: 0.08, right: 0.16)
+        #expect(events.first == .attemptStarted)
+        let rep = try #require(engine.reps.first)
+        #expect(!rep.isStill)
+        #expect(rep.weaker == .left)
+        #expect(abs(rep.symmetry - 50) < 5)
+    }
+
+    @Test func guidedWeakSideThatDoesNotMoveIsZero() throws {
+        var engine = guided()
+        _ = attempt(&engine, from: 1, left: -0.01, right: 0.4)
+        let rep = try #require(engine.reps.first)
+        #expect(rep.symmetry == 0)
+        #expect(rep.left < 0.001)
+        #expect(rep.weaker == .left)
+        #expect(engine.averageSymmetry == 0)
+    }
+
+    @Test func guidedAttemptWithoutMovementIsStill() throws {
+        var engine = guided()
+        _ = attempt(&engine, from: 1, left: -0.02, right: 0.01)
+        let rep = try #require(engine.reps.first)
+        #expect(rep.isStill)
+        // Each side's largest change: the left only went below its rest, so it stays at about 0.
+        #expect(abs(rep.left) < 0.001)
+        #expect(rep.weaker == nil)
+        #expect(engine.averageSymmetry == nil)
+    }
+
+    @Test func guidedAttemptsFollowTheClock() {
+        var engine = guided()
+        _ = attempt(&engine, from: 1, left: 0.3, right: 0.3)
+        // Relaxing: no attempt starts before `relax` is over.
+        let early = engine.process(smile(2.2, left: 0.02, right: 0.02))
+        #expect(!early.contains(.attemptStarted))
+        let next = attempt(&engine, from: 2.6, left: 0.3, right: 0.3)
+        #expect(next.first == .attemptStarted)
+        #expect(engine.reps.count == 2)
+    }
+
+    @Test func guidedAttemptWithTheHeadTurnedIsDoneAgain() {
+        var engine = guided()
+        var events = engine.process(smile(1, left: 0.02, right: 0.02))
+        events += (1...30).flatMap { engine.process(smile(1 + Double($0) / 30, left: 0.3, right: 0.3, turn: 0.3)) }
+        events += engine.process(smile(2.1, left: 0.02, right: 0.02))
+        #expect(events.contains(.attemptStarted))
+        #expect(engine.reps.isEmpty)
+    }
 }

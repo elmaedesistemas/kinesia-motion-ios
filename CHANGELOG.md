@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.12.0 · 2026-12-11
+
+Guided attempts for the facial symmetry test. Counting by thresholds dropped the very movements a
+test is for: a weak side that barely moves, or not at all, never "counted".
+
+- `FaceEngine.guide` (`FaceGuide`, move 4 s, relax 3 s by default): attempts follow the clock
+  instead of `movement.low` / `movement.high`. `.attemptStarted` says when to move; each attempt
+  ends with `.repCompleted` and keeps each side's largest change from rest, 0 and below included.
+- `FaceRep.isStill`: neither side passed `movement.low`. No symmetry to tell (0, no weaker side),
+  left out of `averageSymmetry`. A weak side that stays still while the other moves is 0%.
+- An attempt with fewer than `minimumFrames` frames facing the camera is done again.
+- Without a guide nothing changes: exercises still count by thresholds.
+- Same as KinesiaMotion for Android 0.12.0.
+
 ## 0.11.0 · 2026-12-11
 
 Fixes from a test on a phone (9/12/26), where reps were wrongly rejected or counted:
