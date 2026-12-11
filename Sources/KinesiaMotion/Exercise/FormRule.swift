@@ -28,8 +28,11 @@ public struct FormRule: Sendable, Hashable, Codable {
         self.allowed = allowed
     }
 
-    /// nil when the joints aren't visible (we don't punish what we can't see).
-    func isBroken(in pose: Pose, side: BodySide, space: MeasureSpace? = nil) -> Bool? {
+    /// nil when the joints aren't visible or the detector isn't sure of them (below `minConfidence`):
+    /// we don't punish what we can't see. A fast arm blurs the wrist, and a wrist guessed in the
+    /// wrong place reads as a bent elbow.
+    func isBroken(in pose: Pose, side: BodySide, space: MeasureSpace? = nil, minConfidence: Double = 0) -> Bool? {
+        if let confidence = pose.confidence(of: measure.joints(for: side)), confidence < minConfidence { return nil }
         guard let value = measure.value(in: pose, side: side, preferring: space) else { return nil }
         return !allowed.contains(value)
     }

@@ -111,6 +111,40 @@ struct RepEngineTests {
         #expect(engine.reps.first?.lostTracking == false)
     }
 
+    /// Seen on device (9/12/26): elbow flexion facing the camera, waving the hand counted 31 reps.
+    @Test func repDoneStandingTheWrongWayDoesNotCount() {
+        var engine = makeEngine()
+        engine.viewIssue = .turnSideways
+        oneRep(peak: 130).forEach { _ = engine.process($0) }
+        #expect(engine.count == 0)
+        #expect(engine.rejected.first?.viewIssue == .turnSideways)
+    }
+
+    @Test func framingIssuesDoNotRejectReps() {
+        var engine = makeEngine()
+        engine.viewIssue = .stepBack
+        oneRep(peak: 130).forEach { _ = engine.process($0) }
+        #expect(engine.count == 1)
+        #expect(engine.reps.first?.viewIssue == nil)
+    }
+
+    /// Seen on device (9/12/26): a fast arm blurs the wrist, and the guessed wrist read as a bent elbow.
+    @Test func formIsNotJudgedOnJointsTheDetectorIsUnsureOf() {
+        func raise(wristConfidence: Double) -> RepEngine {
+            var engine = RepEngine(definition: ExerciseLibrary.shoulderFlexion, side: .right)
+            engine.smoothing = 1
+            let up = Array(stride(from: 0.0, through: 150, by: 10))
+            for (index, angle) in (up + up.reversed().dropFirst()).enumerated() {
+                var pose = elbowPose(flexion: 60, upperArm: angle, time: Double(index) / 24)
+                pose.confidence = [.rightShoulder: 0.9, .rightElbow: 0.9, .rightWrist: wristConfidence]
+                _ = engine.process(pose)
+            }
+            return engine
+        }
+        #expect(raise(wristConfidence: 0.2).count == 1)
+        #expect(raise(wristConfidence: 0.9).rejected.first?.faults.contains(.keepElbowStraight) == true)
+    }
+
     @Test func resetStartsOver() {
         var engine = makeEngine()
         oneRep(peak: 130).forEach { _ = engine.process($0) }

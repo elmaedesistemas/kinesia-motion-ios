@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.11.0 · 2026-12-11
+
+Fixes from a test on a phone (9/12/26), where reps were wrongly rejected or counted:
+
+- Form rules skip frames where the detector isn't sure of the rule's joints (below
+  `RepEngine.clearConfidence`). A fast arm blurs the wrist, and a wrist guessed in the wrong place
+  read as a bent elbow, so shoulder flexion with a straight arm never counted.
+- Shoulder flexion, abduction and extension take up to 35° of elbow bend as a straight arm
+  (was 25°).
+- `Rep.viewIssue`: a rep done standing the wrong way for most of it (`.turnSideways` in a
+  side-view exercise, `.faceCamera` in a front-view one) is rejected, since the angle can't be read
+  like that. Waving the hand at the camera while facing it counted elbow flexion reps.
+  `RepEngine.viewIssue` is what the patient is doing now (`MotionSession` sets it from its
+  setup check); `RepEngine.wrongViewTolerance` (0.5) is the share of a rep allowed that way.
+- `SetupCheck` judges distance and edges (`.moveCloser`, `.stepBack`) on the measured limb only,
+  not on a form rule's joints: hips at the bottom edge asked to "step back" with the arm in view.
+- Same as KinesiaMotion for Android 0.11.0.
+
 ## 0.10.0 · 2026-12-09
 
 The 30-second chair stand test (CDC STEADI), so the apps can run it with the camera:

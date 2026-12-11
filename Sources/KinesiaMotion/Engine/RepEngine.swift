@@ -24,8 +24,12 @@ public struct Rep: Sendable, Equatable {
     /// The joints were out of sight for too much of the rep (too few frames, or a long gap), so its
     /// form couldn't be checked. Such a rep is rejected: a raised elbow could hide in the gaps.
     public let lostTracking: Bool
+    /// The patient stood the wrong way for most of the rep: facing the camera in a side-view
+    /// exercise (`.turnSideways`) or sideways in a front-view one (`.faceCamera`). The angle can't
+    /// be read that way, so such a rep is rejected. nil = stood right.
+    public let viewIssue: SetupIssue?
 
-    public var isClean: Bool { faults.isEmpty && !lostTracking }
+    public var isClean: Bool { faults.isEmpty && !lostTracking && viewIssue == nil }
     /// From the peak back to rest. 0 for holds.
     public var returnDuration: TimeInterval { max(0, duration - riseDuration) }
 
@@ -36,7 +40,8 @@ public struct Rep: Sendable, Equatable {
         riseDuration: TimeInterval = 0,
         peakVelocity: Double = 0,
         confidence: Double? = nil,
-        lostTracking: Bool = false
+        lostTracking: Bool = false,
+        viewIssue: SetupIssue? = nil
     ) {
         self.peak = peak
         self.duration = duration
@@ -45,6 +50,7 @@ public struct Rep: Sendable, Equatable {
         self.peakVelocity = peakVelocity
         self.confidence = confidence
         self.lostTracking = lostTracking
+        self.viewIssue = viewIssue
     }
 }
 
@@ -100,6 +106,12 @@ public struct RepEngine: Sendable {
     /// Least share of a rep's frames that must be seen clearly. With an arm overhead in side view,
     /// Vision mixes up shoulder, elbow and wrist at low confidence and the angles turn into noise.
     public var minimumClearShare = 0.3
+    /// The placement problem the patient has right now, set before each `process` by whoever
+    /// checks the placement (`MotionSession` does). Only `.turnSideways` and `.faceCamera` matter
+    /// here: standing the wrong way spoils the angle, so a rep done like that is rejected.
+    public var viewIssue: SetupIssue?
+    /// Share of a rep's frames that may be done standing the wrong way before it's rejected.
+    public var wrongViewTolerance = 0.5
 
     public private(set) var value: Double?
     public private(set) var best: Double = 0
@@ -130,6 +142,8 @@ public struct RepEngine: Sendable {
     private var lastFrameTime: TimeInterval?
     private var longestGap: TimeInterval = 0
     private var clearFrames = 0
+    private var wrongViewFrames = 0
+    private var lastViewIssue: SetupIssue?
 
     public init(definition: ExerciseDefinition, side: BodySide) {
         self.definition = definition
@@ -188,7 +202,8 @@ public struct RepEngine: Sendable {
                 riseDuration: peakTime - repStart,
                 peakVelocity: maxVelocity,
                 confidence: averageConfidence,
-                lostTracking: trackingLost
+                lostTracking: trackingLost,
+                viewIssue: wrongView
             )))
         }
 
@@ -227,6 +242,7 @@ public struct RepEngine: Sendable {
             frames = 0
             faultFrames = [:]
             clearFrames = (confidence ?? 1) >= clearConfidence ? 1 : 0
+            wrongViewFrames = 0
         }
 
         frames += 1
@@ -246,7 +262,8 @@ public struct RepEngine: Sendable {
                 riseDuration: (holdStart ?? repStart) - repStart,
                 peakVelocity: maxVelocity,
                 confidence: averageConfidence,
-                lostTracking: trackingLost
+                lostTracking: trackingLost,
+                viewIssue: wrongView
             )))
         }
 
@@ -271,6 +288,8 @@ public struct RepEngine: Sendable {
         lastFrameTime = time
         longestGap = 0
         clearFrames = 0
+        wrongViewFrames = 0
+        lastViewIssue = nil
     }
 
     /// Per-frame bookkeeping for the rep's metrics.
@@ -279,6 +298,10 @@ public struct RepEngine: Sendable {
         lastFrameTime = time
         // A source without confidences (recordings, tests) counts as clear.
         if (confidence ?? 1) >= clearConfidence { clearFrames += 1 }
+        if let viewIssue, Self.viewIssues.contains(viewIssue) {
+            wrongViewFrames += 1
+            lastViewIssue = viewIssue
+        }
         if value > repPeak {
             repPeak = value
             peakTime = time
@@ -295,6 +318,14 @@ public struct RepEngine: Sendable {
         frames < minimumFramesPerRep
             || longestGap > maximumGap
             || Double(clearFrames) < minimumClearShare * Double(max(frames, 1))
+    }
+
+    /// Placement problems that spoil the angle itself (not just the framing).
+    private static let viewIssues: Set<SetupIssue> = [.turnSideways, .faceCamera]
+
+    /// The wrong-way placement seen for more than `wrongViewTolerance` of the rep, if any.
+    private var wrongView: SetupIssue? {
+        Double(wrongViewFrames) > wrongViewTolerance * Double(max(frames, 1)) ? lastViewIssue : nil
     }
 
     private var averageConfidence: Double? {
@@ -333,12 +364,14 @@ public struct RepEngine: Sendable {
         confidence = nil
         previous = nil
         velocity = 0
+        wrongViewFrames = 0
+        lastViewIssue = nil
     }
 
     private mutating func checkForm(in pose: Pose) -> [MotionEvent] {
         var events: [MotionEvent] = []
         for rule in definition.rules {
-            guard let broken = rule.isBroken(in: pose, side: side, space: space) else { continue }
+            guard let broken = rule.isBroken(in: pose, side: side, space: space, minConfidence: clearConfidence) else { continue }
             let feedback = rule.feedback
 
             if broken {

@@ -94,6 +94,8 @@ public final class MotionSession {
     public func process(_ pose: Pose) -> [MotionEvent] {
         var events = updateVisibility(with: pose)
         events += updateSetup(with: pose)
+        // Standing the wrong way spoils the angle: the engine rejects reps done like that.
+        engine.viewIssue = snapshot.setupIssues.first { $0 == .turnSideways || $0 == .faceCamera }
         events += engine.process(pose)
 
         snapshot.value = engine.value

@@ -9,6 +9,9 @@ import Foundation
 
 /// The built-in catalog. Each exercise is data, not code: adding one never touches the engine.
 public enum ExerciseLibrary {
+    /// Elbow bend (degrees) the shoulder exercises still take as a straight arm. The camera reads an
+    /// arm moving fast with ~10° of noise at the elbow, so 25° flagged straight arms as bent.
+    private static let elbowStraightTolerance = 35.0
 
     /// Elbow flexion, standing, seen from the side.
     /// Form: the upper arm stays by the body, so the shoulder can't do the work.
@@ -65,7 +68,7 @@ public enum ExerciseLibrary {
             FormRule(
                 feedback: .keepElbowStraight,
                 measure: .flexion(a: "shoulder", vertex: "elbow", b: "wrist"),
-                allowed: 0...25
+                allowed: 0...elbowStraightTolerance
             ),
             FormRule(
                 feedback: .keepTrunkUpright,
@@ -88,7 +91,7 @@ public enum ExerciseLibrary {
             FormRule(
                 feedback: .keepElbowStraight,
                 measure: .flexion(a: "shoulder", vertex: "elbow", b: "wrist"),
-                allowed: 0...25
+                allowed: 0...elbowStraightTolerance
             ),
             FormRule(
                 feedback: .keepShouldersLevel,
@@ -117,7 +120,7 @@ public enum ExerciseLibrary {
             FormRule(
                 feedback: .keepElbowStraight,
                 measure: .flexion(a: "shoulder", vertex: "elbow", b: "wrist"),
-                allowed: 0...25
+                allowed: 0...elbowStraightTolerance
             ),
             FormRule(
                 feedback: .keepTrunkUpright,

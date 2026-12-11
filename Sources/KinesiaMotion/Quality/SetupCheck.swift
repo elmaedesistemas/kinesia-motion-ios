@@ -44,7 +44,9 @@ public struct SetupCheck: Sendable {
             }
         }
 
-        let points = exercise.joints(for: side).compactMap { pose[$0] }
+        // Only the measured limb: a form rule's joint (the hip of "keep your trunk upright") near the
+        // edge doesn't spoil the angle, and "step back so your whole limb is in view" would be wrong.
+        let points = exercise.primary.joints(for: side).compactMap { pose[$0] }
         if let size = pose.imageSize, size.width > 0, size.height > 0, points.count > 1 {
             let xs = points.map(\.x), ys = points.map(\.y)
             let span = max(xs.max()! - xs.min()!, ys.max()! - ys.min()!)

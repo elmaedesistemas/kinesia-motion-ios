@@ -51,6 +51,13 @@ struct SetupCheckTests {
         #expect(check.issues(in: pose, exercise: ExerciseLibrary.elbowFlexion, side: .right).contains(.moveCloser))
     }
 
+    /// Seen on device (9/12/26): "step back" with the whole arm in view, the hips at the bottom edge.
+    @Test func aFormRuleJointAtTheEdgeIsNotAFramingIssue() {
+        // The hips sit at y = 400, inside the bottom margin of a 405 px tall image; the arm is well inside.
+        let pose = placedPose(imageSize: CGSize(width: 480, height: 405))
+        #expect(!check.issues(in: pose, exercise: ExerciseLibrary.shoulderFlexion, side: .right).contains(.stepBack))
+    }
+
     @Test func jointAtTheEdge() {
         // The right wrist sits at y = 380, inside the bottom margin of a 385 px tall image.
         let pose = placedPose(imageSize: CGSize(width: 480, height: 385))
