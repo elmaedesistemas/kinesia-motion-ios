@@ -32,10 +32,11 @@ struct ValidationTests {
         #expect(trials[1].mirrored == true)
     }
 
+    /// Lines count as in the file (the header is line 1), so the number matches what a spreadsheet shows.
     @Test("a wrong row says which line and why")
     func badRow() {
         let csv = "video,ejercicio,lado,goniometro\na.mov,codo,arriba,90"
-        #expect(throws: Validation.CSVError.badRow(line: 1, reason: "lado «arriba»: usa izquierdo o derecho")) {
+        #expect(throws: Validation.CSVError.badRow(line: 2, reason: "lado «arriba»: usa izquierdo o derecho")) {
             try Validation.parseTrials(csv: csv)
         }
     }
