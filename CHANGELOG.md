@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0 · 2026-12-11
+
+Scored movement tests (movement screen): squat, single-leg squat and lunge, scored 0–100.
+
+- `MovementTest(kind:side:)`: learns the standing posture, counts `targetReps` reps (5 by default)
+  and keeps each rep's worst moment: depth, knee toward the midline (frontal plane projection
+  angle), pelvic drop and trunk lean. The squats are seen from the front; the lunge from the side.
+- `MovementScoring`: each part scores 100 at its "full" mark and 0 at its "zero" mark, linear
+  between; the total weighs depth 30%, alignment 30%, pelvis 20% and trunk 20% (re-weighted over
+  the parts the view can see). `overall` averages the tests (each single-leg test as the mean of
+  both legs) and `sideGap` gives the points between legs.
+- The marks are provisional until validated with a physio.
+- Same as KinesiaMotion for Android 0.14.0.
+
 ## 0.13.0 · 2026-12-11
 
 Side to train in the facial rehab exercises. Reps counted by the side that moved more, so the
