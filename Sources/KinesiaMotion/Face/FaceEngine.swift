@@ -76,7 +76,8 @@ public enum FaceEvent: Sendable, Equatable {
 /// 1. The first `restFrames` frames facing the camera are the rest. Every side is then measured as a
 ///    change from it, which cancels each face's natural asymmetry and the detector's per-side bias.
 /// 2. A movement starts when either side passes `movement.low` and is over when both are back under it.
-///    It counts when the stronger side passed `movement.high`.
+///    It counts when the stronger side passed `movement.high`. With `countedSide`, only that side's
+///    movement starts, ends and counts it.
 /// 3. Frames with the head turned or tilted are skipped.
 /// 4. A rep with a hand over the face at any point is marked assisted.
 ///
@@ -87,6 +88,10 @@ public struct FaceEngine: Sendable {
     public private(set) var movement: FaceMovement
     /// Guided attempts instead of counting by thresholds. Set it before the rest is learned.
     public var guide: FaceGuide?
+    /// Counting by thresholds only: the side being trained. A rep starts, ends and counts by this
+    /// side's movement, so the other side moving alone doesn't count. nil = either side (the one that
+    /// moves more). Guided attempts ignore it: they measure both sides.
+    public var countedSide: BodySide?
 
     /// Frames facing the camera that make up the rest (~0.7 s at 30 FPS).
     public var restFrames = 20
@@ -197,7 +202,7 @@ public struct FaceEngine: Sendable {
         if let guide {
             return events + attempt(frame, dl: dl, dr: dr, guide: guide)
         }
-        let active = max(dl, dr)
+        let active = countedSide.map { $0 == .left ? dl : dr } ?? max(dl, dr)
 
         // 3. Count.
         if !inRep, active > movement.low {
@@ -213,7 +218,8 @@ public struct FaceEngine: Sendable {
         if active < movement.low {
             let duration = frame.timestamp - repStart
             let stronger = max(peakLeft, peakRight)
-            if stronger >= movement.high, frames >= minimumFrames {
+            let counted = countedSide.map { $0 == .left ? peakLeft : peakRight } ?? stronger
+            if counted >= movement.high, frames >= minimumFrames {
                 let weakerPeak = max(0, min(peakLeft, peakRight))
                 let symmetry = 100 * weakerPeak / stronger
                 let weaker: BodySide? = stronger - weakerPeak <= evenMargin * stronger

@@ -185,6 +185,30 @@ struct FaceEngineTests {
         #expect(rep.weaker == .left)
     }
 
+    // MARK: - Counted side (rehab exercises)
+
+    /// Training the left side: the right side smiling alone doesn't count.
+    @Test func countedSideIgnoresTheOtherSide() {
+        var engine = FaceEngine(movement: FaceLibrary.smile)
+        engine.countedSide = .left
+        restThenSmile(left: 0.2, right: 0.6).forEach { _ = engine.process($0) }
+        #expect(engine.reps.isEmpty)
+    }
+
+    @Test func countedSideCountsItsOwnMovement() throws {
+        var engine = FaceEngine(movement: FaceLibrary.smile)
+        engine.countedSide = .left
+        restThenSmile(left: 0.6, right: 0.2).forEach { _ = engine.process($0) }
+        let rep = try #require(engine.reps.first)
+        #expect(rep.weaker == .right)
+    }
+
+    @Test func withoutCountedSideEitherSideCounts() {
+        var engine = FaceEngine(movement: FaceLibrary.smile)
+        restThenSmile(left: 0.2, right: 0.6).forEach { _ = engine.process($0) }
+        #expect(engine.reps.count == 1)
+    }
+
     @Test func libraryIdsAreUnique() {
         let ids = FaceLibrary.all.map(\.id)
         #expect(Set(ids).count == ids.count)

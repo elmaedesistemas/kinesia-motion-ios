@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.0 · 2026-12-11
+
+Side to train in the facial rehab exercises. Reps counted by the side that moved more, so the
+healthy side moving alone counted a rep for a patient training the weak one.
+
+- `FaceEngine.countedSide` (`BodySide?`): with thresholds, a rep starts, ends and counts by that
+  side's movement. `nil` (the default) counts by either side, as before.
+- Symmetry and `weaker` are still worked out from both sides.
+- Guided attempts (`guide`) ignore it: the symmetry test measures both sides.
+- Same as KinesiaMotion for Android 0.13.0.
+
 ## 0.12.0 · 2026-12-11
 
 Guided attempts for the facial symmetry test. Counting by thresholds dropped the very movements a
