@@ -49,12 +49,40 @@ codo-der-01.mov,codo,derecho,132,no
 
 ## Correr la validación (en una Mac)
 
-Pon el CSV y los videos en la misma carpeta, por ejemplo `~/Validacion`, y desde la carpeta `kinesia-motion`:
+Kinesia mide con **MediaPipe Pose Landmarker** (el modelo `pose_landmarker_full.task`), en las apps de iPhone y de
+Android. La validación usa el mismo detector, el mismo modelo y la misma forma de medir, para que los resultados digan
+cuánto se equivoca la app y no otro detector. MediaPipe para iOS no corre en una Mac, así que se hace en dos pasos.
+
+### Preparar el entorno (una sola vez)
+
+Desde la carpeta `kinesia-motion`:
+
+```
+python3 -m venv Validation/mediapipe/.venv
+Validation/mediapipe/.venv/bin/pip install mediapipe opencv-python-headless
+```
+
+El modelo es el **mismo archivo que lleva la app**: `pose_landmarker_full.task` (en el repo de la app, en
+`Packages/KinesiaMediaPipe/Sources/KinesiaMediaPipe/Resources/`). Si no tienes acceso a ese repo, es el modelo
+"full" (float16) que publica Google para Pose Landmarker; anota la versión en los resultados.
+
+### 1. Extraer los puntos de cada video
+
+```
+Validation/mediapipe/.venv/bin/python Validation/mediapipe/extract_poses.py ~/Validacion/mediciones.csv --model ruta/a/pose_landmarker_full.task
+```
+
+Deja junto a cada video un archivo `<video>.mediapipe.json` con los 33 puntos de cada cuadro (hasta 30 por segundo,
+con el video derecho como lo ve la app). Si ya existe lo salta; `--force` lo repite.
+
+### 2. Comparar con el goniómetro
 
 ```
 swift run kinesia-validate ~/Validacion/mediciones.csv
 ```
 
+Convierte los puntos igual que la app (descarta los de confianza 0,3 o menos y cambia los lados si `espejo` es `si`),
+mide en 2D y toma el ángulo que la app guardaría: el máximo de la señal con el mismo suavizado que usa la sesión.
 Muestra cada medición y una tabla por ejercicio y lado:
 
 - **Error medio**: el promedio de la diferencia sin signo. Pasa si es de 5° o menos.
@@ -65,3 +93,9 @@ Muestra cada medición y una tabla por ejercicio y lado:
 También deja `resultados.csv` en la misma carpeta, con el detalle de cada video, para abrirlo en Excel o Numbers.
 
 Si una medición dice que no se vieron las articulaciones, revisa que el cuerpo completo esté en el cuadro y que la cámara esté de perfil o de frente como dice la tabla.
+
+### Comparar con Apple Vision
+
+`swift run kinesia-validate ~/Validacion/mediciones.csv --detector vision` mide con el detector de Apple Vision en la
+Mac, en 2D y en 3D (la mediana de los 5 cuadros más altos), y escribe `resultados-vision.csv` y
+`resultados-vision-3d.csv`. Sirve para comparar detectores; **no** es lo que usan las apps.

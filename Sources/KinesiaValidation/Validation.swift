@@ -167,15 +167,39 @@ public enum Validation {
                                  exercise: ExerciseDefinition,
                                  side: BodySide,
                                  space: MeasureSpace? = nil) -> (angle: Double, frames: Int)? {
-        let values = poses.compactMap { pose in
-            space.map { exercise.primary.value(in: pose, side: side, space: $0) }
-                ?? exercise.primary.value(in: pose, side: side)
-        }
+        let values = angles(in: poses, exercise: exercise, side: side, space: space)
         guard !values.isEmpty else { return nil }
         let top = values.sorted(by: >).prefix(5).sorted()
         let middle = top.count / 2
         let median = top.count.isMultiple(of: 2) ? (top[middle - 1] + top[middle]) / 2 : top[middle]
         return (median, values.count)
+    }
+
+    /// The angle the app would save: the highest value of the signal after the same smoothing as
+    /// `RepEngine` (an EMA over the frames where the joints were seen; 0.5 is the app's default).
+    /// A rep's saved peak is this maximum, so it reads the hold at the end of the range as the app does.
+    public static func smoothedPeak(in poses: [Pose],
+                                    exercise: ExerciseDefinition,
+                                    side: BodySide,
+                                    smoothing: Double = 0.5,
+                                    space: MeasureSpace? = nil) -> (angle: Double, frames: Int)? {
+        let values = angles(in: poses, exercise: exercise, side: side, space: space)
+        guard let first = values.first else { return nil }
+        var value = first
+        var best = first
+        for raw in values.dropFirst() {
+            value += smoothing * (raw - value)
+            best = max(best, value)
+        }
+        return (best, values.count)
+    }
+
+    /// The primary measure on every frame where its joints were seen, in order.
+    static func angles(in poses: [Pose], exercise: ExerciseDefinition, side: BodySide, space: MeasureSpace?) -> [Double] {
+        poses.compactMap { pose in
+            space.map { exercise.primary.value(in: pose, side: side, space: $0) }
+                ?? exercise.primary.value(in: pose, side: side)
+        }
     }
 
     /// One summary per exercise and side, in the order they first appear.

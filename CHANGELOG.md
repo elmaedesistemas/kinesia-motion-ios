@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+`kinesia-validate` measures with the apps' detector. It used Apple Vision while the iOS and Android
+apps measure with MediaPipe Pose Landmarker, so a goniometer study validated a different detector.
+
+- `Validation/mediapipe/extract_poses.py` runs MediaPipe's Pose Landmarker in Python (its iOS
+  framework doesn't run on macOS) with the app's model file and options, and saves each video's
+  landmarks as `<video>.mediapipe.json`.
+- `MediaPipeRecording` turns them into poses exactly as the app's `MediaPipePoseProvider` does:
+  minimum confidence 0.3, sides swapped on a mirrored video, neck and root as midpoints, 2D only.
+- `Validation.smoothedPeak`: the angle the app would save, the highest value after `RepEngine`'s
+  smoothing (0.5).
+- MediaPipe is the default. `--detector vision` keeps the Apple Vision comparison (2D and 3D) and
+  now writes `resultados-vision.csv` and `resultados-vision-3d.csv`.
+- Only the validation tool changes; the library is the same as 0.14.0.
+
 ## 0.14.0 · 2026-12-11
 
 Scored movement tests (movement screen): squat, single-leg squat and lunge, scored 0–100.
