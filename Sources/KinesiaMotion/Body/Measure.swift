@@ -25,6 +25,11 @@ public enum Measure: Sendable, Hashable, Codable {
     case fromVertical(from: LandmarkRef, to: LandmarkRef)
     /// Line between two landmarks against level (0 level, 90 vertical).
     case tilt(a: LandmarkRef, b: LandmarkRef)
+    /// How far two segments close past a right angle: 0 = square, positive = under 90° between
+    /// them, negative = over. For joints whose neutral is 90°, like the ankle.
+    case closing(from: LandmarkRef, to: LandmarkRef, otherFrom: LandmarkRef, otherTo: LandmarkRef)
+    /// The other way: 0 = square, positive = over 90° between them, negative = under.
+    case opening(from: LandmarkRef, to: LandmarkRef, otherFrom: LandmarkRef, otherTo: LandmarkRef)
 
     /// The measure in 3D when the pose has world points for every joint it needs,
     /// otherwise in the image.
@@ -67,6 +72,16 @@ public enum Measure: Sendable, Hashable, Codable {
         case let .tilt(a, b):
             guard let pa = point(a), let pb = point(b) else { return nil }
             return Geometry.tilt(pa, pb)
+
+        case let .closing(from, to, otherFrom, otherTo):
+            guard let pf = point(from), let pt = point(to),
+                  let qf = point(otherFrom), let qt = point(otherTo) else { return nil }
+            return Geometry.between(pf, pt, qf, qt).map { 90 - $0 }
+
+        case let .opening(from, to, otherFrom, otherTo):
+            return Measure.closing(from: from, to: to, otherFrom: otherFrom, otherTo: otherTo)
+                .imageValue(in: pose, side: side)
+                .map { -$0 }
         }
     }
 
@@ -91,6 +106,16 @@ public enum Measure: Sendable, Hashable, Codable {
         case let .tilt(a, b):
             guard let pa = point(a), let pb = point(b) else { return nil }
             return Geometry3D.tilt(pa, pb)
+
+        case let .closing(from, to, otherFrom, otherTo):
+            guard let pf = point(from), let pt = point(to),
+                  let qf = point(otherFrom), let qt = point(otherTo) else { return nil }
+            return Geometry3D.between(pf, pt, qf, qt).map { 90 - $0 }
+
+        case let .opening(from, to, otherFrom, otherTo):
+            return Measure.closing(from: from, to: to, otherFrom: otherFrom, otherTo: otherTo)
+                .worldValue(in: pose, side: side)
+                .map { -$0 }
         }
     }
 
@@ -101,6 +126,8 @@ public enum Measure: Sendable, Hashable, Codable {
         case let .angle(a, vertex, b), let .flexion(a, vertex, b): refs = [a, vertex, b]
         case let .fromVertical(from, to): refs = [from, to]
         case let .tilt(a, b): refs = [a, b]
+        case let .closing(from, to, otherFrom, otherTo), let .opening(from, to, otherFrom, otherTo):
+            refs = [from, to, otherFrom, otherTo]
         }
         return refs.map { $0.joint(for: side) }
     }

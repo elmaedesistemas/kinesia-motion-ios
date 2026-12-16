@@ -20,6 +20,12 @@ enum Geometry {
         return acos(cosine) * 180 / .pi
     }
 
+    /// Angle between the directions from→to and otherFrom→otherTo, wherever they are. 0...180.
+    static func between(_ from: CGPoint, _ to: CGPoint, _ otherFrom: CGPoint, _ otherTo: CGPoint) -> Double? {
+        angle(at: .zero, CGPoint(x: to.x - from.x, y: to.y - from.y),
+              CGPoint(x: otherTo.x - otherFrom.x, y: otherTo.y - otherFrom.y))
+    }
+
     /// Angle between the segment from→to and straight down.
     /// 0 = pointing down, 90 = horizontal, 180 = pointing up.
     static func fromVertical(_ from: CGPoint, _ to: CGPoint) -> Double? {
@@ -46,6 +52,12 @@ enum Geometry3D {
         guard l1 > 0, l2 > 0 else { return nil }
         let cosine = max(-1, min(1, dot(v1, v2) / (l1 * l2)))
         return acos(cosine) * 180 / .pi
+    }
+
+    /// Angle between the directions from→to and otherFrom→otherTo, wherever they are. 0...180.
+    static func between(_ from: SIMD3<Double>, _ to: SIMD3<Double>,
+                        _ otherFrom: SIMD3<Double>, _ otherTo: SIMD3<Double>) -> Double? {
+        angle(at: .zero, to - from, otherTo - otherFrom)
     }
 
     /// Angle between the segment from→to and straight down (−y).

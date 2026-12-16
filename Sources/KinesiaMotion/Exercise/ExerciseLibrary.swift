@@ -224,6 +224,30 @@ public enum ExerciseLibrary {
         defaultTarget: 35
     )
 
+    /// Ankle dorsiflexion lying down, without weight, seen from the side: the way it's taken with a
+    /// goniometer. 0° is the foot square to the shin; toes toward the shin is positive.
+    /// Reads the sole (heel to toe) against the shin, so only the shin and foot have to be in view
+    /// and the phone's tilt doesn't matter. Between reps the foot goes back to neutral.
+    public static let ankleDorsiflexionLying = ExerciseDefinition(
+        id: "ankle.dorsiflexion.lying",
+        region: .ankle,
+        view: .side,
+        kind: .reps(low: 2, high: 6),
+        primary: .closing(from: "ankle", to: "knee", otherFrom: "heel", otherTo: "toe"),
+        defaultTarget: 20
+    )
+
+    /// Ankle plantarflexion lying down (toes away from the shin), seen from the side.
+    /// The same lines and neutral as `ankleDorsiflexionLying`, the other way.
+    public static let anklePlantarflexionLying = ExerciseDefinition(
+        id: "ankle.plantarflexion.lying",
+        region: .ankle,
+        view: .side,
+        kind: .reps(low: 10, high: 20),
+        primary: .opening(from: "ankle", to: "knee", otherFrom: "heel", otherTo: "toe"),
+        defaultTarget: 45
+    )
+
     // MARK: - Neck
 
     /// Neck side bend (ear toward shoulder), seated or standing, seen from the front.
@@ -299,7 +323,9 @@ public enum ExerciseLibrary {
         shoulderExtension,
         hipExtensionStanding,
         trunkFlexion,
-        trunkLateralFlexion
+        trunkLateralFlexion,
+        ankleDorsiflexionLying,
+        anklePlantarflexionLying
     ]
 
     public static func definition(id: String) -> ExerciseDefinition? {

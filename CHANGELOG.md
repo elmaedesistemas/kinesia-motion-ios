@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.15.0 · 2026-12-16
+
+Ankle lying down: dorsiflexion and plantarflexion the way they're taken with a goniometer.
+
+- `Joint` gains `leftHeel`, `rightHeel`, `leftToe` and `rightToe`; `LandmarkRef` gains `"heel"` and
+  `"toe"`. MediaPipe gives them; Apple Vision doesn't. A `switch` over every `Joint` needs the new cases.
+- `Measure.closing` and `Measure.opening`: how far two segments are from a right angle, each way.
+- `ExerciseLibrary.ankleDorsiflexionLying` and `anklePlantarflexionLying`: the sole against the
+  shin, 0° = foot square to the shin. Only the shin and foot have to be in view.
+- Not validated against a goniometer yet.
 
 `kinesia-validate` measures with the apps' detector. It used Apple Vision while the iOS and Android
 apps measure with MediaPipe Pose Landmarker, so a goniometer study validated a different detector.
@@ -14,7 +23,6 @@ apps measure with MediaPipe Pose Landmarker, so a goniometer study validated a d
   smoothing (0.5).
 - MediaPipe is the default. `--detector vision` keeps the Apple Vision comparison (2D and 3D) and
   now writes `resultados-vision.csv` and `resultados-vision-3d.csv`.
-- Only the validation tool changes; the library is the same as 0.14.0.
 
 ## 0.14.0 · 2026-12-11
 

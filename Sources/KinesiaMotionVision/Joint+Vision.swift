@@ -64,6 +64,10 @@ extension Joint {
         case .rightKnee: .leftKnee
         case .leftAnkle: .rightAnkle
         case .rightAnkle: .leftAnkle
+        case .leftHeel: .rightHeel
+        case .rightHeel: .leftHeel
+        case .leftToe: .rightToe
+        case .rightToe: .leftToe
         case .nose, .neck, .root: self
         }
     }

@@ -97,6 +97,47 @@ struct ExerciseLibraryTests {
         #expect(isClose(ExerciseLibrary.ankleDorsiflexionLunge.primary.value(in: pose, side: .right), 35))
     }
 
+    @Test(arguments: [-40.0, -10, 0, 15, 25])
+    func lyingFootReadsBothWaysFromNeutral(foot: Double) {
+        for (roll, flipped) in [(0.0, false), (35, false), (90, false), (0, true), (-20, true)] {
+            let pose = lyingFootPose(foot: foot, roll: roll, flipped: flipped)
+            #expect(isClose(ExerciseLibrary.ankleDorsiflexionLying.primary.value(in: pose, side: .right), foot))
+            #expect(isClose(ExerciseLibrary.anklePlantarflexionLying.primary.value(in: pose, side: .right), -foot))
+        }
+    }
+
+    @Test func lyingFootReadsTheSameIn3D() {
+        var pose = lyingFootPose(foot: 12)
+        pose.world = pose.points.mapValues { SIMD3(Double($0.x) / 1000, -Double($0.y) / 1000, 0) }
+        #expect(isClose(ExerciseLibrary.ankleDorsiflexionLying.primary.worldValue(in: pose, side: .right), 12))
+        #expect(isClose(ExerciseLibrary.anklePlantarflexionLying.primary.worldValue(in: pose, side: .right), -12))
+    }
+
+    @MainActor @Test func lyingFootCountsWithOnlyTheShinAndFootInView() {
+        for (exercise, sign) in [(ExerciseLibrary.ankleDorsiflexionLying, 1.0), (ExerciseLibrary.anklePlantarflexionLying, -1.0)] {
+            let session = MotionSession(exercise: exercise, side: .right)
+            // Relaxed (toes down), up to the end of the range, back past neutral, twice.
+            let trip = Array(repeating: -15.0, count: 12) + Array(repeating: 30.0, count: 20) + Array(repeating: -15.0, count: 12)
+            for (index, value) in (trip + trip).enumerated() {
+                _ = session.process(lyingFootPose(foot: value * sign, time: Double(index) / 24))
+            }
+            #expect(session.snapshot.repCount == 2)
+            #expect(abs(session.snapshot.best - 30) < 0.5)
+            #expect(session.snapshot.setupIssues.isEmpty)
+        }
+    }
+
+    @Test func lyingFootNeedsTheToe() {
+        var pose = lyingFootPose(foot: 10)
+        pose.points[.rightToe] = nil
+        #expect(ExerciseLibrary.ankleDorsiflexionLying.primary.value(in: pose, side: .right) == nil)
+    }
+
+    @Test func readsAHandWrittenLyingAnkle() throws {
+        let json = #"[{"id":"ankle.dorsiflexion.lying","region":"ankle","view":"side","kind":{"reps":{"low":2,"high":6}},"primary":{"closing":{"from":"ankle","to":"knee","otherFrom":"heel","otherTo":"toe"}},"rules":[],"defaultTarget":20}]"#
+        #expect(try ExerciseLibrary.decode(from: Data(json.utf8)).first == ExerciseLibrary.ankleDorsiflexionLying)
+    }
+
     @Test func readsAHandWrittenHold() throws {
         let json = #"[{"id":"ankle.dorsiflexion.lunge","region":"ankle","view":"side","kind":{"hold":{"threshold":15,"seconds":3}},"primary":{"fromVertical":{"from":"knee","to":"ankle"}},"rules":[{"feedback":"keepTrunkUpright","measure":{"fromVertical":{"from":"shoulder","to":"hip"}},"allowed":[0,30]}],"defaultTarget":35}]"#
         let decoded = try ExerciseLibrary.decode(from: Data(json.utf8))

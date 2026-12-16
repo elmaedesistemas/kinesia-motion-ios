@@ -22,6 +22,22 @@ func elbowPose(flexion: Double, upperArm: Double = 0, time: TimeInterval = 0) ->
     return Pose(points: [.rightShoulder: shoulder, .rightElbow: elbow, .rightWrist: wrist], timestamp: time)
 }
 
+/// The right shin and foot of a patient lying down, seen from the side, with nothing else in view.
+/// `foot` = degrees from neutral: positive toward the shin. `roll` turns the whole image, as a tilted
+/// phone does; `flipped` films from the other side.
+func lyingFootPose(foot: Double, roll: Double = 0, flipped: Bool = false, time: TimeInterval = 0) -> Pose {
+    let r = Double.pi / 180
+    let sole = (90 + foot) * r   // from "away from the knee" (0) through the ceiling (90) to the knee
+    let points: [Joint: (Double, Double)] = [
+        .rightKnee: (-300, 0), .rightAnkle: (0, 0), .rightHeel: (30, 20),
+        .rightToe: (30 + 150 * cos(sole), 20 - 150 * sin(sole)),
+    ]
+    return Pose(points: points.mapValues { x, y in
+        let fx = flipped ? -x : x
+        return CGPoint(x: 500 + fx * cos(roll * r) - y * sin(roll * r), y: 500 + fx * sin(roll * r) + y * cos(roll * r))
+    }, timestamp: time, imageSize: CGSize(width: 1000, height: 1000))
+}
+
 func isClose(_ value: Double?, _ expected: Double) -> Bool {
     guard let value else { return false }
     return abs(value - expected) < 0.001
@@ -52,6 +68,8 @@ func standingPose(time: TimeInterval = 0) -> Pose {
         points[.hip(side)] = CGPoint(x: x * 0.7, y: 300)
         points[.knee(side)] = CGPoint(x: x * 0.7, y: 500)
         points[.ankle(side)] = CGPoint(x: x * 0.7, y: 700)
+        points[.heel(side)] = CGPoint(x: x * 0.7 - 20, y: 730)
+        points[.toe(side)] = CGPoint(x: x * 0.7 + 80, y: 730)
     }
     return Pose(points: points, timestamp: time)
 }

@@ -83,6 +83,8 @@ public enum Validation {
         "cadera-flexion": "hip.flexion.standing",
         "cadera-abduccion": "hip.abduction.standing",
         "tobillo": "ankle.dorsiflexion.lunge",
+        "tobillo-dorsiflexion": "ankle.dorsiflexion.lying",
+        "tobillo-plantiflexion": "ankle.plantarflexion.lying",
         "cuello": "neck.lateralFlexion",
         "hombro-extension": "shoulder.extension",
         "cadera-extension": "hip.extension.standing",

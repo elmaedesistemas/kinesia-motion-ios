@@ -12,11 +12,13 @@ public enum BodySide: String, CaseIterable, Sendable, Codable {
     public var opposite: BodySide { self == .left ? .right : .left }
 }
 
-/// The 19 landmarks a 2D body-pose detector gives us.
+/// The 19 landmarks a 2D body-pose detector gives us, plus the heel and the tip of the foot,
+/// which only some detectors see (MediaPipe does, Apple Vision doesn't).
 public enum Joint: String, CaseIterable, Sendable {
     case nose, leftEye, rightEye, leftEar, rightEar, neck
     case leftShoulder, rightShoulder, leftElbow, rightElbow, leftWrist, rightWrist
     case root, leftHip, rightHip, leftKnee, rightKnee, leftAnkle, rightAnkle
+    case leftHeel, rightHeel, leftToe, rightToe
     
     public static func ear(_ side: BodySide) -> Joint { side == .left ? .leftEar : .rightEar }
         public static func shoulder(_ side: BodySide) -> Joint { side == .left ? .leftShoulder : .rightShoulder }
@@ -25,4 +27,6 @@ public enum Joint: String, CaseIterable, Sendable {
         public static func hip(_ side: BodySide) -> Joint { side == .left ? .leftHip : .rightHip }
         public static func knee(_ side: BodySide) -> Joint { side == .left ? .leftKnee : .rightKnee }
         public static func ankle(_ side: BodySide) -> Joint { side == .left ? .leftAnkle : .rightAnkle }
+        public static func heel(_ side: BodySide) -> Joint { side == .left ? .leftHeel : .rightHeel }
+        public static func toe(_ side: BodySide) -> Joint { side == .left ? .leftToe : .rightToe }
 }
