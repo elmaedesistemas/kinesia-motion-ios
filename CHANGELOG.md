@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0 · 2026-12-17
+
+Ankle inversion and eversion, lying down, read from the feet with RTMPose.
+
+- `Joint` gains `leftBigToe`, `rightBigToe`, `leftSmallToe` and `rightSmallToe`; `LandmarkRef` gains
+  `"bigToe"` and `"smallToe"`. Neither MediaPipe nor Apple Vision gives them: they come from RTMPose-s
+  (MMPose, Halpe's 26 points). A `switch` over every `Joint` needs the new cases.
+- `RTMPoseFoot`: the crop of the legs (`legBox`, `Crop`, MMPose's 1.25 padding at 192 × 256), the
+  decoding of its SimCC output and `adding(_:seenIn:to:mirrored:)`, which puts the toes into a pose.
+  It doesn't run the model: the app runs it (Core ML on iOS) on the crop and hands the output back.
+- `Measure.lift`: the signed angle of a segment against a reference line, positive when its end
+  rises in the image. Stays the same when the phone is rolled.
+- `ExerciseLibrary.ankleInversionLying` and `ankleEversionLying`: the forefoot (small toe → big toe)
+  against the line of the knees, with the phone at the feet. 0° = forefoot level with the knees.
+  Targets (35° and 15°) are provisional. `ExerciseDefinition.needsFootDetector` says which exercises need RTMPose.
+- Not validated against a goniometer yet.
+
 ## 0.15.0 · 2026-12-16
 
 Ankle lying down: dorsiflexion and plantarflexion the way they're taken with a goniometer.

@@ -70,6 +70,9 @@ func standingPose(time: TimeInterval = 0) -> Pose {
         points[.ankle(side)] = CGPoint(x: x * 0.7, y: 700)
         points[.heel(side)] = CGPoint(x: x * 0.7 - 20, y: 730)
         points[.toe(side)] = CGPoint(x: x * 0.7 + 80, y: 730)
+        // The forefoot level, as the foot detector would see it.
+        points[.bigToe(side)] = CGPoint(x: x * 0.7 - (x > 0 ? 15 : -15), y: 735)
+        points[.smallToe(side)] = CGPoint(x: x * 0.7 + (x > 0 ? 15 : -15), y: 735)
     }
     return Pose(points: points, timestamp: time)
 }

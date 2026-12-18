@@ -41,6 +41,21 @@ enum Geometry {
         guard dx + dy > 0 else { return nil }
         return atan2(dy, dx) * 180 / .pi
     }
+
+    /// Angle between the line from→to and the line level→levelTo, signed by which end is higher:
+    /// positive when `to` is above `from` (on the side of the reference line that faces the top of
+    /// the image), negative when it is below. -90...90; 0 = the two lines run together.
+    static func lift(_ from: CGPoint, _ to: CGPoint, level: CGPoint, levelTo: CGPoint) -> Double? {
+        let dx = Double(to.x - from.x), dy = Double(to.y - from.y)
+        var rx = Double(levelTo.x - level.x), ry = Double(levelTo.y - level.y)
+        guard hypot(dx, dy) > 0, hypot(rx, ry) > 0 else { return nil }
+        // Point the reference to the right so the perpendicular below faces the top of the image.
+        if rx < 0 || (rx == 0 && ry > 0) { rx = -rx; ry = -ry }
+        let along = dx * rx + dy * ry
+        // (ry, -rx) is the reference's normal toward the top (y grows downward).
+        let up = dx * ry - dy * rx
+        return atan2(up, abs(along)) * 180 / .pi
+    }
 }
 
 /// The same measures in 3D: meters, y up. Every result is in degrees.

@@ -248,6 +248,31 @@ public enum ExerciseLibrary {
         defaultTarget: 45
     )
 
+    /// Ankle inversion lying face up, knee straight, the phone at the feet looking at the soles.
+    /// Reads the forefoot (small toe to big toe) against the line of the knees: 0° is the forefoot
+    /// level with the knees, positive is the big toe rising (the sole turning in).
+    /// Needs the big and small toe, which only a foot detector gives (see `RTMPoseFoot`).
+    /// Targets are provisional until a physio compares them with a goniometer.
+    public static let ankleInversionLying = ExerciseDefinition(
+        id: "ankle.inversion.lying",
+        region: .ankle,
+        view: .front,
+        kind: .reps(low: 5, high: 12),
+        primary: .lift(from: "smallToe", to: "bigToe", level: "knee", levelTo: "opposite.knee"),
+        defaultTarget: 35
+    )
+
+    /// Ankle eversion lying face up (the sole turning out): the same lines as
+    /// `ankleInversionLying`, the other way, so positive is the small toe rising.
+    public static let ankleEversionLying = ExerciseDefinition(
+        id: "ankle.eversion.lying",
+        region: .ankle,
+        view: .front,
+        kind: .reps(low: 3, high: 8),
+        primary: .lift(from: "bigToe", to: "smallToe", level: "knee", levelTo: "opposite.knee"),
+        defaultTarget: 15
+    )
+
     // MARK: - Neck
 
     /// Neck side bend (ear toward shoulder), seated or standing, seen from the front.
@@ -325,7 +350,9 @@ public enum ExerciseLibrary {
         trunkFlexion,
         trunkLateralFlexion,
         ankleDorsiflexionLying,
-        anklePlantarflexionLying
+        anklePlantarflexionLying,
+        ankleInversionLying,
+        ankleEversionLying
     ]
 
     public static func definition(id: String) -> ExerciseDefinition? {

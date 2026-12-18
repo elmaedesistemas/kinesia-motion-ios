@@ -68,6 +68,10 @@ extension Joint {
         case .rightHeel: .leftHeel
         case .leftToe: .rightToe
         case .rightToe: .leftToe
+        case .leftBigToe: .rightBigToe
+        case .rightBigToe: .leftBigToe
+        case .leftSmallToe: .rightSmallToe
+        case .rightSmallToe: .leftSmallToe
         case .nose, .neck, .root: self
         }
     }

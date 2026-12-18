@@ -9,7 +9,7 @@
 /// In JSON it's a plain string: "elbow" (active side) or "opposite.shoulder".
 public struct LandmarkRef: Sendable, Hashable {
     public enum Landmark: String, Sendable, CaseIterable {
-        case nose, neck, root, eye, ear, shoulder, elbow, wrist, hip, knee, ankle, heel, toe
+        case nose, neck, root, eye, ear, shoulder, elbow, wrist, hip, knee, ankle, heel, toe, bigToe, smallToe
     }
 
     public let landmark: Landmark
@@ -55,6 +55,8 @@ public struct LandmarkRef: Sendable, Hashable {
         case .ankle: return .ankle(side)
         case .heel: return .heel(side)
         case .toe: return .toe(side)
+        case .bigToe: return .bigToe(side)
+        case .smallToe: return .smallToe(side)
         }
     }
 }

@@ -30,6 +30,10 @@ public enum Measure: Sendable, Hashable, Codable {
     case closing(from: LandmarkRef, to: LandmarkRef, otherFrom: LandmarkRef, otherTo: LandmarkRef)
     /// The other way: 0 = square, positive = over 90° between them, negative = under.
     case opening(from: LandmarkRef, to: LandmarkRef, otherFrom: LandmarkRef, otherTo: LandmarkRef)
+    /// How far `to` rises over `from`, as the angle between the line from→to and the line
+    /// level→levelTo: 0 = parallel, positive = `to` higher in the image, negative = lower.
+    /// Image only: it needs the camera's notion of up, like the forefoot seen from the feet.
+    case lift(from: LandmarkRef, to: LandmarkRef, level: LandmarkRef, levelTo: LandmarkRef)
 
     /// The measure in 3D when the pose has world points for every joint it needs,
     /// otherwise in the image.
@@ -82,6 +86,11 @@ public enum Measure: Sendable, Hashable, Codable {
             return Measure.closing(from: from, to: to, otherFrom: otherFrom, otherTo: otherTo)
                 .imageValue(in: pose, side: side)
                 .map { -$0 }
+
+        case let .lift(from, to, level, levelTo):
+            guard let pf = point(from), let pt = point(to),
+                  let pl = point(level), let pr = point(levelTo) else { return nil }
+            return Geometry.lift(pf, pt, level: pl, levelTo: pr)
         }
     }
 
@@ -116,6 +125,9 @@ public enum Measure: Sendable, Hashable, Codable {
             return Measure.closing(from: from, to: to, otherFrom: otherFrom, otherTo: otherTo)
                 .worldValue(in: pose, side: side)
                 .map { -$0 }
+
+        case .lift:
+            return nil
         }
     }
 
@@ -128,6 +140,7 @@ public enum Measure: Sendable, Hashable, Codable {
         case let .tilt(a, b): refs = [a, b]
         case let .closing(from, to, otherFrom, otherTo), let .opening(from, to, otherFrom, otherTo):
             refs = [from, to, otherFrom, otherTo]
+        case let .lift(from, to, level, levelTo): refs = [from, to, level, levelTo]
         }
         return refs.map { $0.joint(for: side) }
     }

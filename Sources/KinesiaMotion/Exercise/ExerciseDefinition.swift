@@ -61,4 +61,10 @@ public struct ExerciseDefinition: Identifiable, Sendable, Hashable, Codable {
             .flatMap { $0.joints(for: side) }
             .filter { seen.insert($0).inserted }
     }
+
+    /// Whether it reads the big or small toe, which the body detectors don't see: the app has to
+    /// run a foot detector too (`RTMPoseFoot`).
+    public var needsFootDetector: Bool {
+        joints(for: .left).contains { [.leftBigToe, .rightBigToe, .leftSmallToe, .rightSmallToe].contains($0) }
+    }
 }
