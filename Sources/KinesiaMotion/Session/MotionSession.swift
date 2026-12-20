@@ -36,6 +36,13 @@ public final class MotionSession {
     public var peaks: [Double] { engine.peaks }
     /// The clean reps so far, with their timing and confidence.
     public var reps: [Rep] { engine.reps }
+    /// The clean rep with the highest peak, as body points over time, to save and play back.
+    /// nil until a clean rep ends, or when `recordsMotion` is off.
+    public private(set) var bestMotion: RepMotion?
+    /// Keeps the last seconds of poses to cut out `bestMotion`. Off: nothing is kept.
+    @ObservationIgnored public var recordsMotion = true {
+        didSet { if !recordsMotion { recorder.clear(); bestMotion = nil } }
+    }
 
     /// Frames in a row before visibility flips (~0.25 s at 24 FPS).
     @ObservationIgnored public var framesToConfirmVisibility = 6
@@ -45,6 +52,7 @@ public final class MotionSession {
     @ObservationIgnored public var framesToConfirmSetup = 12
 
     @ObservationIgnored private var engine: RepEngine
+    @ObservationIgnored private var recorder = MotionRecorder()
     @ObservationIgnored private let smoothing: Double
     @ObservationIgnored private var visibilityStreak = 0
     @ObservationIgnored private var pendingSetup: Set<SetupIssue> = []
@@ -104,11 +112,17 @@ public final class MotionSession {
         snapshot.rejectedCount = engine.rejected.count
         snapshot.holdProgress = engine.holdProgress
         snapshot.confidence = engine.confidence
+        if recordsMotion { recorder.add(pose, value: engine.value) }
         events += updateBaseline()
 
         for event in events {
             switch event {
-            case .repCompleted(let rep), .repRejected(let rep):
+            case .repCompleted(let rep):
+                snapshot.lastRep = rep
+                if recordsMotion, let motion = recorder.cut(rep), motion.peak >= (bestMotion?.peak ?? -.infinity) {
+                    bestMotion = motion
+                }
+            case .repRejected(let rep):
                 snapshot.lastRep = rep
             default:
                 break
@@ -130,6 +144,8 @@ public final class MotionSession {
     /// Clears reps and values, keeps the source running.
     public func reset() {
         engine = Self.makeEngine(exercise, side, smoothing, space)
+        recorder.clear()
+        bestMotion = nil
         visibilityStreak = 0
         pendingSetup = []
         setupStreak = 0
