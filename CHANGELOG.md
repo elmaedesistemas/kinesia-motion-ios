@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.19.0 · 2026-12-20
+
+Synkinesis and eye closure in the face module, from the points the face detector already gives.
+
+- `FaceRep.synkinesis` (`FaceSynkinesis`): while a movement is near its peak, how much the part of the face
+  it shouldn't move did, per side: the eye closing during the nose and mouth movements, the mouth corner
+  moving during the brow and eye movements (`FaceMovement.watches`, `FaceRegion`). Graded 0–3 (none, mild,
+  moderate, severe) like the Sunnybrook synkinesis score, only on the side that didn't move more in the
+  movement itself, so a healthy eye narrowing with its own strong smile isn't counted. Blinks are left out.
+- `FaceRep.eyeClosure` (`FaceEyeClosure`), eye closure only: how far each eye closed (0–100% of its rest
+  opening) and `incomplete`, the eye that closed 15 points less than the other.
+- `FaceSynkinesis.summary(of:)` and `FaceEyeClosure.summary(of:)`: one value per movement (medians, assisted
+  reps left out).
+- Cutoffs are provisional, not yet checked with a physio. Both are nil when the frames lack the eye lids.
+
 ## 0.18.0 · 2026-12-20
 
 The Timed Up and Go test (CDC STEADI), seen from the side like the chair stand test.

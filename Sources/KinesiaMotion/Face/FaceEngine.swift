@@ -26,9 +26,15 @@ public struct FaceRep: Sendable, Equatable {
     /// symmetry to tell (`symmetry` is 0, `weaker` nil). It is still a result: each side's movement
     /// is kept as measured, 0 or below included. It stays out of `averageSymmetry`.
     public let isStill: Bool
+    /// What the watched region (`FaceMovement.watches`) did near the movement's peak, graded. nil when
+    /// the detector doesn't give the eye lids and mouth corners.
+    public let synkinesis: FaceSynkinesis?
+    /// `FaceLibrary.eyeClosure` only: how far each eye closed. nil for the other movements.
+    public let eyeClosure: FaceEyeClosure?
 
     public init(left: Double, right: Double, symmetry: Double, weaker: BodySide?, duration: TimeInterval,
-                assisted: Bool = false, isStill: Bool = false) {
+                assisted: Bool = false, isStill: Bool = false, synkinesis: FaceSynkinesis? = nil,
+                eyeClosure: FaceEyeClosure? = nil) {
         self.left = left
         self.right = right
         self.symmetry = symmetry
@@ -36,6 +42,14 @@ public struct FaceRep: Sendable, Equatable {
         self.duration = duration
         self.assisted = assisted
         self.isStill = isStill
+        self.synkinesis = synkinesis
+        self.eyeClosure = eyeClosure
+    }
+
+    /// The same rep with its synkinesis and eye closure.
+    func with(_ extras: (FaceSynkinesis?, FaceEyeClosure?)) -> FaceRep {
+        FaceRep(left: left, right: right, symmetry: symmetry, weaker: weaker, duration: duration,
+                assisted: assisted, isStill: isStill, synkinesis: extras.0, eyeClosure: extras.1)
     }
 }
 
@@ -80,6 +94,8 @@ public enum FaceEvent: Sendable, Equatable {
 ///    movement starts, ends and counts it.
 /// 3. Frames with the head turned or tilted are skipped.
 /// 4. A rep with a hand over the face at any point is marked assisted.
+/// 5. Each rep also reads the part of the face the movement shouldn't move (`FaceSynkinesis`) and,
+///    when closing the eyes, how far each eye closed (`FaceEyeClosure`), against the same rest.
 ///
 /// With a `guide`, step 2 changes: there are no thresholds. Attempts follow the clock (move, relax,
 /// move…) and each one keeps each side's largest change from rest, whatever it is: 0 and negative
@@ -115,6 +131,9 @@ public struct FaceEngine: Sendable {
     private var restLeft: [Double] = []
     private var restRight: [Double] = []
     private var rest: (left: Double, right: Double)?
+    private var restExtras: [FaceExtras] = []
+    private var extrasRest: FaceExtras?
+    private var samples: [FaceExtraSample] = []
     private var inRep = false
     private var repStart: TimeInterval = 0
     private var peakLeft = 0.0
@@ -140,6 +159,8 @@ public struct FaceEngine: Sendable {
         restLeft = []
         restRight = []
         rest = nil
+        restExtras = []
+        extrasRest = nil
         isRestReady = false
         nextAttempt = nil
         resetRep()
@@ -182,12 +203,16 @@ public struct FaceEngine: Sendable {
             return events
         }
 
+        let extras = FaceExtras.read(frame)
+
         // 1. Learn the rest.
         guard let rest else {
             restLeft.append(left)
             restRight.append(right)
+            if let extras { restExtras.append(extras) }
             if restLeft.count >= restFrames, let l = restLeft.median, let r = restRight.median {
                 self.rest = (l, r)
+                extrasRest = FaceExtras.median(of: restExtras)
                 isRestReady = true
                 nextAttempt = frame.timestamp
                 events.append(.restReady)
@@ -199,7 +224,13 @@ public struct FaceEngine: Sendable {
         let dl = left - rest.left
         let dr = right - rest.right
         current = (dl, dr)
+        func sample() {
+            guard let extras, let extrasRest else { return }
+            samples.append(FaceExtraSample(activity: max(dl, dr), closing: extras.closing(from: extrasRest),
+                                           shift: extras.cornerShift(from: extrasRest)))
+        }
         if let guide {
+            if inRep || frame.timestamp >= (nextAttempt ?? frame.timestamp) { sample() }
             return events + attempt(frame, dl: dl, dr: dr, guide: guide)
         }
         let active = countedSide.map { $0 == .left ? dl : dr } ?? max(dl, dr)
@@ -210,6 +241,7 @@ public struct FaceEngine: Sendable {
             repStart = frame.timestamp
         }
         guard inRep else { return events }
+        sample()
         frames += 1
         if frame.isHandOverFace { assisted = true }
         peakLeft = max(peakLeft, dl)
@@ -226,6 +258,7 @@ public struct FaceEngine: Sendable {
                     ? nil : (peakLeft < peakRight ? .left : .right)
                 let rep = FaceRep(left: peakLeft, right: peakRight, symmetry: symmetry, weaker: weaker,
                                   duration: duration, assisted: assisted)
+                    .with(FaceExtraSample.measure(samples, movement: movement, weaker: weaker))
                 reps.append(rep)
                 events.append(.repCompleted(rep))
             }
@@ -254,7 +287,8 @@ public struct FaceEngine: Sendable {
         guard duration >= guide.move else { return events }
         // Too few frames facing the camera (head turned, face lost): measure it again.
         if frames >= minimumFrames {
-            let rep = guidedRep(duration: duration)
+            let base = guidedRep(duration: duration)
+            let rep = base.with(FaceExtraSample.measure(samples, movement: movement, weaker: base.weaker))
             reps.append(rep)
             events.append(.repCompleted(rep))
         }
@@ -282,5 +316,6 @@ public struct FaceEngine: Sendable {
         peakRight = 0
         frames = 0
         assisted = false
+        samples = []
     }
 }
