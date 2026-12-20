@@ -94,7 +94,7 @@ public struct ChairStandTest: Sendable {
 
     public mutating func process(_ pose: Pose) -> [Event] {
         var events: [Event] = []
-        let reading = Self.read(pose)
+        let reading = SeatedReading.read(pose)
         if isRunning { runningFrames += 1 }
 
         if let reading {
@@ -207,27 +207,6 @@ public struct ChairStandTest: Sendable {
         stands = result.stands
         phase = .finished(result)
         return result
-    }
-
-    // MARK: - Reading the pose
-
-    private struct Reading {
-        let side: BodySide
-        let thigh: Double
-        let knee: Double?
-    }
-
-    /// The thigh (and knee) of the side the detector sees better. In a side view the far leg is
-    /// hidden behind the near one and comes with lower confidence.
-    private static func read(_ pose: Pose) -> Reading? {
-        let readings: [(reading: Reading, confidence: Double)] = BodySide.allCases.compactMap { side in
-            guard let thigh = thigh.value(in: pose, side: side, space: .image) else { return nil }
-            let reading = Reading(side: side, thigh: thigh, knee: knee.value(in: pose, side: side, space: .image))
-            let confidence = pose.confidence(of: [Joint.hip(side), Joint.knee(side)]) ?? 0
-            // A side with its ankle in view is the better one when confidence ties.
-            return (reading, confidence + (reading.knee == nil ? 0 : 0.001))
-        }
-        return readings.max { $0.confidence < $1.confidence }?.reading
     }
 }
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0 · 2026-12-20
+
+The Timed Up and Go test (CDC STEADI), seen from the side like the chair stand test.
+
+- `TimedUpAndGoTest`: once the patient sits still it is ready; `start` on "go" starts the clock; the test
+  finishes by itself when the patient sits down again after being up at least 2 s (out of view in between
+  is fine), or after 120 s. `stop` ends it by hand. Events: ready, stood up (seconds after "go"), finished.
+- `TimedUpAndGoResult`: total seconds, time to stand, time to sit at the end, whether it was stopped by hand
+  or hit the limit, and the share of frames with the leg in view. `atFallRisk` = 12 s or more
+  (`TimedUpAndGoNorms`).
+- `WalkingAid` (none, cane, walker), noted with each result.
+- The chair stand test and the TUG share how they read the thigh; the chair stand test behaves the same.
+
 ## 0.17.0 · 2026-12-19
 
 The best repetition as body points, to play it back on a 3D avatar.
